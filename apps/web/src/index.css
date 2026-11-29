@@ -48,8 +48,18 @@
   --shadow-nav: 0 4px 24px -6px rgba(0, 0, 0, 0.45), 0 1px 4px 0 rgba(0, 0, 0, 0.25);
 
   --radius: 12px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 24px;
+
+  /* Type scale — display work uses Outfit, body uses Inter. */
+  --step-hero: clamp(2.75rem, 6.2vw, 5rem);
+  --step-1: clamp(1.75rem, 3vw, 2.5rem);
+  --step-2: 1.375rem;
+  --step-3: 1rem;
+  --step-4: 0.8125rem;
+  --measure: 60ch;
 
   --theme-transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -131,6 +141,13 @@ button {
   font: inherit;
 }
 
+/* One focus treatment everywhere, so keyboard navigation is never invisible. */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 .glass {
   background: var(--bg-glass);
   border: 1px solid var(--border-glass);
@@ -208,16 +225,16 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--primary);
+  background: var(--border-strong, var(--border));
   border-radius: 999px;
   border: 2px solid var(--bg-secondary);
   background-clip: padding-box;
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+  transition: background 0.2s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--primary-glow);
+  background: var(--accent-border);
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-corner {

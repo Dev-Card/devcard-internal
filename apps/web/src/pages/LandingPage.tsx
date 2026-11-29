@@ -1,45 +1,57 @@
 import Navbar from '../components/Navbar';
 import './LandingPage.css';
 
-const SmartphoneIcon = () => (
-  <svg xmlns="http://www.apache.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect>
-    <path d="M12 18h.01"></path>
-  </svg>
-);
+const REPO_URL = 'https://github.com/Dev-Card/DevCard';
+const RELEASES_URL = 'https://github.com/Dev-Card/devcard-internal/releases';
 
-const LinkIcon = () => (
-  <svg xmlns="http://www.apache.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-  </svg>
-);
+/** A specimen of the artifact the product makes, not a mock user profile. */
+function CardSpecimen() {
+  return (
+    <div className="specimen" aria-hidden="true">
+      <div className="specimen-card">
+        <div className="specimen-head">
+          <span className="specimen-brand">DevCard</span>
+          <span className="specimen-hint">one link</span>
+        </div>
 
-const OpenSourceIcon = () => (
-  <svg xmlns="http://www.apache.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="16 18 22 12 16 6"></polyline>
-    <polyline points="8 6 2 12 8 18"></polyline>
-  </svg>
-);
+        <div className="specimen-rows" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
 
-const features = [
+        <div className="specimen-platforms">
+          {['GitHub', 'LinkedIn', 'X', 'Dev.to'].map((name) => (
+            <span className="specimen-chip" key={name}>
+              {name}
+            </span>
+          ))}
+        </div>
+
+        <div className="specimen-foot">
+          <span className="specimen-handle">/your-handle</span>
+          <span className="specimen-qr" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const steps = [
   {
-    icon: <SmartphoneIcon />,
-    title: 'NFC Tap & Share',
-    description:
-      'Share your developer profiles with a single tap. No apps, no QR codes. Just pure NFC magic.',
+    number: '01',
+    title: 'Build your card',
+    body: 'Pick the links that matter and arrange them. Keep one card for work, another for the community, and promote whichever fits the room.',
   },
   {
-    icon: <LinkIcon />,
-    title: 'All Platforms, One Card',
-    description:
-      'GitHub, LinkedIn, Twitter, Dev.to, and more. Consolidate every developer profile into one sleek card.',
+    number: '02',
+    title: 'Share it',
+    body: 'A QR code, an NFC tag, or a plain link. It opens in a browser, so nobody needs to install anything to read it.',
   },
   {
-    icon: <OpenSourceIcon />,
-    title: 'Open Source Community',
-    description:
-      'Built by developers, for developers. Fully open-source and community-driven. Fork it, extend it, make it yours.',
+    number: '03',
+    title: 'Find your next event',
+    body: 'Hackathons and conferences on one map, with prize pools, team sizes, deadlines, tickets, and CFP links.',
   },
 ];
 
@@ -47,94 +59,99 @@ export default function LandingPage() {
   return (
     <>
       <Navbar />
-      <main className="landing-container" id="landing-main">
-        {/* Hero Section */}
-        <section className="hero-section" id="hero-section">
-          <div className="hero-content">
+      <main className="landing" id="landing-main">
+        <section className="hero" id="hero-section">
+          <div className="hero-copy">
             <h1>
-              One Tap. Every Profile.
+              One link.
+              <br />
+              Every profile.
             </h1>
-            <p className="hero-description">
-              DevCard is the developer-first profile exchange platform. Share your GitHub, LinkedIn, Twitter, and every other profile with a single NFC tap.
+            <p className="hero-lede">
+              A developer&rsquo;s GitHub, writing, and work on a single page.
+              Share it with a QR code, a tap, or a link &mdash; it opens in any
+              browser.
             </p>
             <div className="hero-actions">
-              <button className="btn-solid disabled" disabled id="cta-get-started">
-                Mobile App Coming Soon
-              </button>
               <a
-                href="https://github.com/Dev-Card/DevCard"
+                className="btn-primary"
+                href={RELEASES_URL}
+                id="cta-get-started"
+              >
+                Get the app
+              </a>
+              <a
+                className="btn-secondary"
+                href={REPO_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-outline"
                 id="cta-github"
               >
                 View on GitHub
               </a>
             </div>
           </div>
+
+          <CardSpecimen />
         </section>
 
-        {/* Our Story / Problem Section */}
-        <section className="info-section alternate-bg" id="story-section">
-          <div className="content-wrapper">
-            <h2>The Problem We're Solving</h2>
-            <p>
-              As developers, our professional identity is scattered across multiple platforms. We have our code on GitHub, our articles on Dev.to or Medium, our professional network on LinkedIn, and our community presence on Twitter/X or Discord.
-            </p>
-            <p>
-              When meeting someone at a hackathon, conference, or meetup, sharing all these links is a hassle. DevCard solves this by consolidating your entire developer footprint into a single, sleek NFC card and a unified profile page. Tap your card to a phone, and instantly share who you are and what you build.
-            </p>
-          </div>
+        <section className="steps" id="how-it-works" aria-labelledby="steps-title">
+          <h2 className="section-title" id="steps-title">
+            How it works
+          </h2>
+          <ol className="step-list">
+            {steps.map((step) => (
+              <li className="step" key={step.number}>
+                <span className="step-number">{step.number}</span>
+                <div className="step-body">
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* Features Section */}
-        <section className="features-section" id="features-section">
-          <div className="content-wrapper">
-            <h2>Why DevCard?</h2>
-            <div className="features-grid">
-              {features.map((f, i) => (
-                <article className="info-card" key={i} id={`feature-card-${i}`}>
-                  <div className="info-icon">{f.icon}</div>
-                  <h3>{f.title}</h3>
-                  <p>{f.description}</p>
-                </article>
-              ))}
-            </div>
-          </div>
+        <section className="community" id="community-section">
+          <p className="community-line">Open source, built in public.</p>
+          <nav className="community-links" aria-label="Community links">
+            <a
+              href="https://discord.gg/R5AmTHgnm"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="community-link"
+            >
+              Join our Discord
+            </a>
+            <a
+              href="https://github.com/Dev-Card/DevCard/blob/main/CONTRIBUTING.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="community-link"
+            >
+              Developer Guide
+            </a>
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="community-link"
+            >
+              Star the Repo
+            </a>
+          </nav>
         </section>
 
-        {/* Community & Onboarding Section */}
-        <section className="info-section alternate-bg" id="community-section">
-          <div className="content-wrapper text-center">
-            <h2>Join the Community</h2>
-            <p className="community-description">
-              DevCard is an open-source initiative. We welcome contributors of all skill levels to help us build the ultimate developer identity platform.
-            </p>
-            <div className="community-links">
-              <a href="https://discord.gg/R5AmTHgnm" target="_blank" rel="noopener noreferrer" className="community-link discord">
-                💬 Join our Discord
-              </a>
-              <a href="https://github.com/Dev-Card/DevCard/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" className="community-link guide">
-                📚 Developer Guide
-              </a>
-              <a href="https://github.com/Dev-Card/DevCard" target="_blank" rel="noopener noreferrer" className="community-link github">
-                ⭐ Star the Repo
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* Footer */}
         <footer className="landing-footer" id="landing-footer">
           <p>
-            Built with ❤️ by the{' '}
+            Built by the{' '}
             <a
-              href="https://github.com/Dev-Card/DevCard"
+              href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
             >
-              DevCard Community
+              DevCard community
             </a>
           </p>
         </footer>
