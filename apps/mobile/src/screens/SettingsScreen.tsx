@@ -394,13 +394,13 @@ function PresetCard({
         styles.presetCard,
         {
           borderColor: active ? colors.textPrimary : colors.border,
-          borderWidth: active ? 2 : 1,
         },
+        active && styles.presetCardActive,
       ]}>
       <View style={[styles.presetPreview, { backgroundColor: preset.background }]}>
         <View style={[styles.presetDot, { backgroundColor: preset.accent }]} />
-        <View style={[styles.presetLine, { backgroundColor: preset.accent, opacity: 0.9 }]} />
-        <View style={[styles.presetLine, styles.presetLineShort, { backgroundColor: preset.accent, opacity: 0.4 }]} />
+        <View style={[styles.presetLine, { backgroundColor: preset.accent }]} />
+        <View style={[styles.presetLine, styles.presetLineShort, styles.presetLineFaint, { backgroundColor: preset.accent }]} />
       </View>
       <View style={styles.presetMeta}>
         <AppText variant="caption" numberOfLines={1}>
@@ -528,6 +528,10 @@ const styles = StyleSheet.create({
     borderRadius: LAYOUT.cardRadius,
     marginBottom: LAYOUT.cardGap,
     padding: SPACING.sm,
+    borderWidth: 1,
+  },
+  presetCardActive: {
+    borderWidth: 2,
   },
   presetPreview: {
     height: 64,
@@ -549,6 +553,9 @@ const styles = StyleSheet.create({
   presetLineShort: {
     width: '38%',
     marginTop: SPACING.xxs * 2,
+  },
+  presetLineFaint: {
+    opacity: 0.4,
   },
   presetMeta: {
     flexDirection: 'row',

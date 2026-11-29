@@ -71,8 +71,8 @@ export default function AdminEventsPage() {
       setItems(prev => prev.filter(i => i.slug !== slug || status === 'REJECTED'));
       if (status === 'APPROVED') setItems(prev => prev.filter(i => i.slug !== slug));
       else await load();
-    } catch (err: any) {
-      setError(err?.message ?? 'Could not update that event.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update that event.');
     } finally {
       setBusySlug(null);
     }

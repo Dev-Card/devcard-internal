@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 
-// Leaflet is loaded from a CDN in index.html, so it is not a typed dependency.
+// Leaflet is loaded from a CDN in index.html, so it has no bundled types.
+// A single documented escape hatch beats hand-writing the whole API surface.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type LeafletAny = any;
 
 export interface MapMarker {
@@ -48,7 +50,9 @@ export default function EventsMap({
   const pickMarkerRef = useRef<LeafletAny | null>(null);
   // Keep the latest onPick without re-creating the map.
   const onPickRef = useRef(onPick);
-  onPickRef.current = onPick;
+  useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
 
   // ─── Create the map once ───
   useEffect(() => {

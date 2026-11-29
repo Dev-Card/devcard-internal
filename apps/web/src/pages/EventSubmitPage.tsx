@@ -216,8 +216,8 @@ export default function EventSubmitPage() {
         contactPhone: contactPhone.trim() || undefined,
       });
       navigate('/events/mine?submitted=1', { replace: true });
-    } catch (err: any) {
-      setError(err?.message ?? 'Could not submit the event.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not submit the event.');
     } finally {
       setSubmitting(false);
     }

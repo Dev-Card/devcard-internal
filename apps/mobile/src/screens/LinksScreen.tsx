@@ -142,6 +142,9 @@ export default function LinksScreen() {
 
   useLayoutEffect(() => {
     navigation.setOptions({
+      // React Navigation renders this slot itself; a fresh function here is the
+      // documented API for header actions, not a component defined in render.
+      // eslint-disable-next-line react/no-unstable-nested-components
       headerRight: () => (
         <TouchableOpacity
           onPress={() => setShowAdd(true)}

@@ -79,10 +79,10 @@ export const Sheet: React.FC<SheetProps> = ({
             borderColor: colors.border,
             // Lift the whole sheet above the keyboard.
             bottom: keyboardHeight,
-            maxHeight: keyboardVisible ? '62%' : '88%',
             // The keyboard already covers the home indicator area.
             paddingBottom: keyboardVisible ? SPACING.lg : insets.bottom + SPACING.lg,
           },
+          keyboardVisible ? styles.sheetKeyboard : styles.sheetResting,
         ]}>
         <View style={[styles.grabber, { backgroundColor: colors.borderLight }]} />
         {title ? (
@@ -195,6 +195,8 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     maxHeight: '88%',
   },
+  sheetResting: { maxHeight: '88%' },
+  sheetKeyboard: { maxHeight: '62%' },
   grabber: { width: 40, height: 4, borderRadius: 999, alignSelf: 'center', marginBottom: SPACING.md },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.md },
   headerText: { flex: 1 },

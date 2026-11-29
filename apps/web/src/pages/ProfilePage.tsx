@@ -114,8 +114,8 @@ export default function ProfilePage() {
       });
       setProfile({ ...profile, ...updated });
       setEditing(null);
-    } catch (err: any) {
-      setSaveError(err?.message ?? 'Could not save your profile.');
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save your profile.');
     } finally {
       setSaving(false);
     }

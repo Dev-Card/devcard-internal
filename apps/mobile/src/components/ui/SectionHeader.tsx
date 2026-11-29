@@ -49,7 +49,8 @@ export const Divider: React.FC<{ inset?: boolean; style?: any }> = ({ inset, sty
     <View
       style={[
         styles.divider,
-        { backgroundColor: colors.border, marginLeft: inset ? SPACING.md : 0 },
+        { backgroundColor: colors.border },
+        inset && styles.dividerInset,
         style,
       ]}
     />
@@ -68,6 +69,7 @@ const styles = StyleSheet.create({
   action: { flexDirection: 'row', alignItems: 'center' },
   actionText: { marginLeft: SPACING.xxs },
   divider: { height: StyleSheet.hairlineWidth },
+  dividerInset: { marginLeft: SPACING.md },
 });
 
 export default SectionHeader;

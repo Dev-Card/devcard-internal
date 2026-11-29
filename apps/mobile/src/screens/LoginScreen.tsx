@@ -90,7 +90,7 @@ export default function LoginScreen() {
       <View
         style={[
           styles.panel,
-          { backgroundColor: p.surface, borderColor: p.border, marginTop: -28 },
+          { backgroundColor: p.surface, borderColor: p.border },
         ]}>
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + SPACING.lg }]}
@@ -224,6 +224,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   panel: {
     flex: 1,
+    marginTop: -28,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -269,3 +270,4 @@ const styles = StyleSheet.create({
   demoText: { marginLeft: SPACING.sm },
   terms: { marginTop: SPACING.lg },
 });
+

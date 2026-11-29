@@ -57,7 +57,7 @@ export default function OnboardingScreen({ navigation }: Props) {
       <View
         style={[
           styles.panel,
-          { backgroundColor: p.surface, borderColor: p.border, marginTop: -28 },
+          { backgroundColor: p.surface, borderColor: p.border },
         ]}>
         <ScrollView
           contentContainerStyle={[styles.panelContent, { paddingBottom: insets.bottom + SPACING.lg }]}
@@ -124,6 +124,7 @@ const styles = StyleSheet.create({
   brandText: { marginLeft: SPACING.sm, letterSpacing: 3 },
   panel: {
     flex: 1,
+    marginTop: -28,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -157,3 +158,4 @@ const styles = StyleSheet.create({
   primaryBtnIcon: { marginLeft: SPACING.sm },
   footnote: { marginTop: SPACING.md },
 });
+

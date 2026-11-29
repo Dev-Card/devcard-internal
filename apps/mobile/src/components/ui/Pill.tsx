@@ -36,7 +36,7 @@ export const Pill: React.FC<PillProps> = ({ label, tone = 'neutral', icon, solid
   const fg = solid ? (tone === 'accent' ? colors.textInverse : colors.textPrimary) : c.fg;
 
   const content = (
-    <View style={[styles.pill, { backgroundColor: bg, borderColor: solid ? 'transparent' : c.border }, style]}>
+    <View style={[styles.pill, { backgroundColor: bg }, solid ? styles.solid : { borderColor: c.border }, style]}>
       {icon ? <Icon name={icon} size={12} color={fg} style={styles.icon} /> : null}
       <AppText variant="eyebrow" color={fg}>
         {label.toUpperCase()}
@@ -77,6 +77,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     alignSelf: 'flex-start',
   },
+  solid: { borderColor: 'transparent' },
   icon: { marginRight: SPACING.xxs + 2 },
 });
 

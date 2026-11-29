@@ -44,8 +44,8 @@ export const ViewsScreen: React.FC<Props> = () => {
       setViews(viewsData?.data || []);
       setOverview(overviewData);
       setError(viewsData === null && overviewData === null);
-    } catch (error) {
-      console.error('Failed to fetch analytics', error);
+    } catch (err) {
+      console.error('Failed to fetch analytics', err);
       setError(true);
     } finally {
       setLoading(false);

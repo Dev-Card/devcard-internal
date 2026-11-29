@@ -92,6 +92,18 @@ function ScanButton({ focused }: { focused: boolean }) {
 
 const Tab = createBottomTabNavigator<MainTabsParamList>();
 
+/** Stable icon components per tab — defined once, not rebuilt on every render. */
+const TAB_ICON_COMPONENTS: Record<string, (props: { focused: boolean }) => React.ReactElement> = {
+  Home: ({ focused }) => <TabIcon name="Home" focused={focused} />,
+  Events: ({ focused }) => <TabIcon name="Events" focused={focused} />,
+  Cards: ({ focused }) => <TabIcon name="Cards" focused={focused} />,
+  Profile: ({ focused }) => <TabIcon name="Profile" focused={focused} />,
+};
+
+const ScanTabIcon = ({ focused }: { focused: boolean }): React.ReactElement => (
+  <ScanButton focused={focused} />
+);
+
 function TabNavigator() {
   const { colors } = useTheme();
 
@@ -106,19 +118,16 @@ function TabNavigator() {
         tabBarItemStyle: styles.tabItem,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabel: route.name.toUpperCase(),
+        tabBarLabel: route.name === 'Scan' ? '' : route.name.toUpperCase(),
         tabBarLabelStyle: styles.tabLabel,
-        tabBarIcon: ({ focused }) => <TabIcon name={route.name} focused={focused} />,
+        tabBarIcon: TAB_ICON_COMPONENTS[route.name],
       })}>
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Events" component={EventsScreen} />
       <Tab.Screen
         name="Scan"
         component={ScanScreen}
-        options={{
-          tabBarLabel: () => null,
-          tabBarIcon: ({ focused }) => <ScanButton focused={focused} />,
-        }}
+        options={{ tabBarIcon: ScanTabIcon }}
       />
       <Tab.Screen name="Cards" component={CardsScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
