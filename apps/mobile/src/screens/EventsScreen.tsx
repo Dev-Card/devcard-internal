@@ -264,8 +264,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: LAYOUT.topOffset,
+    paddingHorizontal: LAYOUT.screenPadding,
+    paddingTop: SPACING.sm,
     paddingBottom: SPACING.md,
   },
   toggle: {

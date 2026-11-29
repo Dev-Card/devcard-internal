@@ -133,12 +133,13 @@ export type AccentOption = {
 // colour placed on a filled accent surface is derived from luminance, so dark
 // accents (ink, graphite) automatically get light foregrounds.
 export const ACCENT_OPTIONS: AccentOption[] = [
+  { id: 'ink', name: 'Ink', hex: '#111111', group: 'neutral' },
+  { id: 'black', name: 'Black', hex: '#000000', group: 'neutral' },
   { id: 'chartreuse', name: 'Chartreuse', hex: '#C9FF45', group: 'colour' },
   { id: 'white', name: 'White', hex: '#FFFFFF', group: 'neutral' },
   { id: 'silver', name: 'Silver', hex: '#D4D8DC', group: 'neutral' },
   { id: 'slate', name: 'Slate', hex: '#8B94A0', group: 'neutral' },
   { id: 'graphite', name: 'Graphite', hex: '#5A626B', group: 'neutral' },
-  { id: 'ink', name: 'Ink', hex: '#2A2F35', group: 'neutral' },
   { id: 'lime', name: 'Lime', hex: '#7CFF6B', group: 'colour' },
   { id: 'green', name: 'Green', hex: '#3DDC84', group: 'colour' },
   { id: 'teal', name: 'Teal', hex: '#2DD4BF', group: 'colour' },
@@ -153,7 +154,7 @@ export const ACCENT_OPTIONS: AccentOption[] = [
   { id: 'yellow', name: 'Yellow', hex: '#FFE24B', group: 'colour' },
 ];
 
-export const DEFAULT_ACCENT = ACCENT_OPTIONS[0].hex;
+export const DEFAULT_ACCENT = '#111111';
 
 function parseHex(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -250,7 +251,34 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
   { id: 'blush', name: 'Blush', hex: '#F8ECEF', group: 'light' },
 ];
 
-export const DEFAULT_BACKGROUND = COLORS.bgPrimary;
+export const DEFAULT_BACKGROUND = '#FFFFFF';
+
+/**
+ * Curated background + accent pairs shown in Settings. Any pair can also be
+ * assembled by hand under "Custom theme".
+ */
+export type ThemePreset = {
+  id: string;
+  name: string;
+  background: string;
+  accent: string;
+  group: 'light' | 'dark' | 'colour';
+};
+
+export const THEME_PRESETS: ThemePreset[] = [
+  { id: 'paper-ink', name: 'Paper & Ink', background: '#FFFFFF', accent: '#111111', group: 'light' },
+  { id: 'pure-contrast', name: 'Pure Contrast', background: '#000000', accent: '#FFFFFF', group: 'dark' },
+  { id: 'obsidian-lime', name: 'Obsidian & Lime', background: '#0B0D0F', accent: '#C9FF45', group: 'dark' },
+  { id: 'sand-rust', name: 'Sand & Rust', background: '#F5EFE3', accent: '#B45309', group: 'light' },
+  { id: 'fog-navy', name: 'Fog & Navy', background: '#E7EAE5', accent: '#1E3A8A', group: 'light' },
+  { id: 'canvas-red', name: 'Canvas & Red', background: '#F6F7F4', accent: '#DC2626', group: 'colour' },
+  { id: 'mist-blue', name: 'Mist & Blue', background: '#EAF0F6', accent: '#2563EB', group: 'colour' },
+  { id: 'blush-plum', name: 'Blush & Plum', background: '#F8ECEF', accent: '#9D174D', group: 'colour' },
+  { id: 'midnight-cyan', name: 'Midnight & Cyan', background: '#0A1220', accent: '#45E0FF', group: 'colour' },
+  { id: 'navy-ember', name: 'Navy & Ember', background: '#0C1826', accent: '#FF8A3D', group: 'colour' },
+  { id: 'steel-red', name: 'Steel & Red', background: '#22272D', accent: '#FF5C5C', group: 'colour' },
+  { id: 'forest-mint', name: 'Forest & Mint', background: '#0A150F', accent: '#3DDC84', group: 'colour' },
+];
 
 /** True when a colour is perceptually dark (mirrors onColorFor's threshold). */
 export function isDarkColor(hex: string): boolean {
@@ -269,7 +297,11 @@ export function deriveSurfaces(baseHex: string, isDark: boolean): Partial<typeof
 
   const up = (t: number) => mix(baseHex, '#FFFFFF', t);
   const down = (t: number) => mix(baseHex, '#000000', t);
-  const card = isDark ? up(0.04) : '#FFFFFF';
+  // On a light canvas cards are white, except on an already-white canvas where
+  // they need a faint tint to stay distinguishable from the page.
+  const [br, bg, bb] = parseHex(baseHex);
+  const nearWhite = br > 244 && bg > 244 && bb > 244;
+  const card = isDark ? up(0.04) : nearWhite ? down(0.035) : '#FFFFFF';
 
   return {
     bgPrimary: baseHex,
@@ -320,7 +352,7 @@ export const FONT_OPTIONS: FontOption[] = [
   { id: 'palatino', name: 'Palatino', android: 'serif', ios: 'Palatino' },
 ];
 
-export const DEFAULT_FONT = FONT_OPTIONS[0].id;
+export const DEFAULT_FONT = 'medium';
 
 export function resolveFontFamilies(fontId: string): { sans: string; display: string; mono: string } {
   const option = FONT_OPTIONS.find(f => f.id === fontId) ?? FONT_OPTIONS[0];
@@ -393,45 +425,45 @@ export const TYPOGRAPHY = {
   /** Oversized editorial page headline. */
   display: {
     fontFamily: FONT_FAMILY.display,
-    fontSize: 48,
+    fontSize: 46,
     fontWeight: '800',
-    letterSpacing: -1.4,
-    lineHeight: 53,
+    letterSpacing: -1.6,
+    lineHeight: 51,
   },
   h1: {
     fontFamily: SANS,
-    fontSize: 36,
+    fontSize: 34,
     fontWeight: '800',
     letterSpacing: -1,
-    lineHeight: 42,
+    lineHeight: 40,
   },
   h2: {
     fontFamily: SANS,
-    fontSize: 29,
+    fontSize: 28,
     fontWeight: '800',
-    letterSpacing: -0.6,
-    lineHeight: 35,
+    letterSpacing: -0.7,
+    lineHeight: 34,
   },
   h3: {
     fontFamily: SANS,
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: '700',
-    letterSpacing: -0.3,
-    lineHeight: 30,
+    letterSpacing: -0.4,
+    lineHeight: 29,
   },
   title: {
     fontFamily: SANS,
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '700',
-    letterSpacing: -0.1,
-    lineHeight: 26,
+    letterSpacing: -0.2,
+    lineHeight: 25,
   },
   body: {
     fontFamily: SANS,
     fontSize: 16,
     fontWeight: '400',
-    letterSpacing: 0,
-    lineHeight: 23,
+    letterSpacing: 0.05,
+    lineHeight: 24,
   },
   bodyStrong: {
     fontFamily: SANS,
@@ -516,10 +548,10 @@ export const SHADOWS = {
     shadowRadius: 4,
     elevation: 4,
   },
-  /** Soft chartreuse halo for the primary action. Used sparingly. */
+  /** Soft halo for the primary action. Neutral, so it suits any accent. */
   accent: {
-    shadowColor: '#C9FF45',
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.22,
     shadowRadius: 12,
     elevation: 6,
@@ -528,14 +560,28 @@ export const SHADOWS = {
 
 export const ELEVATION = SHADOWS;
 
+// ---------- Card dimensions ----------
+// One place for the three card sizes used across the app, so lists, the home
+// hero and editors never drift apart.
+
+export const CARD_SIZE = {
+  hero: 210,
+  list: 148,
+  preview: 170,
+} as const;
+
 // ─── Layout constants ───
 
 export const LAYOUT = {
   screenPadding: SPACING.lg,
+  /** Vertical gap between stacked cards/sections. */
+  cardGap: SPACING.md,
+  /** The one radius used by content cards. */
+  cardRadius: BORDER_RADIUS.lg,
   maxContentWidth: 640,
   /** Minimum accessible touch target. */
   minTouchTarget: 48,
   tabBarHeight: 64,
   /** Extra top breathing room below the safe area on every screen. */
-  topOffset: 15,
+  topOffset: 24,
 };

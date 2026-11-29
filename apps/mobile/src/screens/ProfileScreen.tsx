@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { useAuth } from '../context/AuthContext';
@@ -16,6 +15,7 @@ import {
   Icon,
   PlatformRow,
   platformIcon,
+  Screen,
   SectionHeader,
   Sheet,
   Surface,
@@ -222,7 +222,7 @@ export default function ProfileScreen() {
   const initials = user?.displayName || user?.username || 'Dev';
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
+    <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>
@@ -490,13 +490,13 @@ export default function ProfileScreen() {
         onConfirm={handleDeleteLink}
         onCancel={() => setDeleteTarget(null)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { paddingHorizontal: SPACING.lg, paddingTop: LAYOUT.topOffset, paddingBottom: SPACING.xxxl },
+  content: { paddingHorizontal: LAYOUT.screenPadding, paddingTop: SPACING.sm, paddingBottom: SPACING.xxxl },
   header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: SPACING.lg },
   iconBtn: {
     width: 40,

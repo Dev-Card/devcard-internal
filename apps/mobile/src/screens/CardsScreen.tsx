@@ -8,7 +8,6 @@ import {
   Clipboard,
   Pressable,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import QRCode from 'react-native-qrcode-svg';
@@ -23,13 +22,14 @@ import {
   EmptyState,
   Icon,
   PlatformRow,
+  Screen,
   Sheet,
   Skeleton,
   TextField,
   Surface,
 } from '../components/ui';
 import { CardVisual, CARD_PRESETS, CardPreset } from '../components/CardVisual';
-import { SPACING, BORDER_RADIUS, LAYOUT } from '../theme/tokens';
+import { SPACING, BORDER_RADIUS, LAYOUT, CARD_SIZE } from '../theme/tokens';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { RouteProp } from '@react-navigation/native';
@@ -262,7 +262,7 @@ export default function CardsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
+      <Screen>
         <View style={styles.header}>
           <Skeleton width={140} height={34} borderRadius={10} />
           <Skeleton width={96} height={40} borderRadius={12} />
@@ -270,16 +270,16 @@ export default function CardsScreen() {
         <View style={styles.list}>
           {[1, 2].map(i => (
             <View key={i} style={styles.skeletonCard}>
-              <Skeleton width="100%" height={148} borderRadius={BORDER_RADIUS.xl} />
+              <Skeleton width="100%" height={CARD_SIZE.list} borderRadius={BORDER_RADIUS.xl} />
             </View>
           ))}
         </View>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
+    <Screen>
       <View style={styles.header}>
         <View>
           <AppText variant="eyebrow" tone="muted">
@@ -313,7 +313,7 @@ export default function CardsScreen() {
                 isDefault={item.isDefault}
                 preset={cardPresets[item.id] ?? 'signal'}
                 owner={user?.username}
-                height={148}
+                height={CARD_SIZE.list}
               />
             </Pressable>
 
@@ -477,7 +477,7 @@ export default function CardsScreen() {
             isDefault={!!selectedCard?.isDefault}
             preset={editPreset}
             owner={user?.username}
-            height={170}
+            height={CARD_SIZE.preview}
           />
         </View>
 
@@ -500,7 +500,7 @@ export default function CardsScreen() {
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -572,13 +572,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: LAYOUT.topOffset,
+    paddingHorizontal: LAYOUT.screenPadding,
+    paddingTop: SPACING.sm,
     paddingBottom: SPACING.md,
   },
-  list: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl },
-  skeletonCard: { marginBottom: SPACING.lg },
-  cardBlock: { marginBottom: SPACING.lg },
+  list: { paddingHorizontal: LAYOUT.screenPadding, paddingBottom: SPACING.xxl },
+  skeletonCard: { marginBottom: LAYOUT.cardGap },
+  cardBlock: { marginBottom: LAYOUT.cardGap },
   actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.sm },
   summary: { flex: 1, marginRight: SPACING.sm },
   actions: { flexDirection: 'row', alignItems: 'center' },

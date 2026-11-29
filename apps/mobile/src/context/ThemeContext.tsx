@@ -30,6 +30,8 @@ interface ThemeContextType {
   toggleTheme: () => Promise<void>;
   setAccentColor: (hex: string) => Promise<void>;
   setBackgroundColor: (hex: string) => Promise<void>;
+  /** Applies a background + accent together, in one write. */
+  setThemePair: (background: string, accent: string) => Promise<void>;
   setFontId: (id: string) => Promise<void>;
 }
 
@@ -45,6 +47,7 @@ const ThemeContext = createContext<ThemeContextType>({
   toggleTheme: async () => {},
   setAccentColor: async () => {},
   setBackgroundColor: async () => {},
+  setThemePair: async () => {},
   setFontId: async () => {},
 });
 
@@ -102,6 +105,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.setItem(FONT_KEY, id);
   };
 
+  const setThemePair = async (background: string, accent: string) => {
+    setBackgroundState(background);
+    setAccentState(accent);
+    await AsyncStorage.multiSet([
+      [BACKGROUND_KEY, background],
+      [ACCENT_KEY, accent],
+      [THEME_KEY, isDarkColor(background) ? 'dark' : 'light'],
+    ]);
+  };
+
   // The accent and the canvas are applied on top of the active base palette so
   // every derived token (buttons, active tabs, borders, tints, badges, surfaces)
   // recolours together.
@@ -134,6 +147,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         toggleTheme,
         setAccentColor,
         setBackgroundColor,
+        setThemePair,
         setFontId,
       }}>
       {children}

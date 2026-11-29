@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl, Pressable, TouchableOpacity, Share } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -15,13 +14,14 @@ import {
   Icon,
   Pill,
   SectionHeader,
+  Screen,
   Sheet,
   Skeleton,
   Surface,
 } from '../components/ui';
 import { CardVisual, CardPreset } from '../components/CardVisual';
 import { useContacts } from '../hooks/useContacts';
-import { SPACING, BORDER_RADIUS, LAYOUT } from '../theme/tokens';
+import { SPACING, BORDER_RADIUS, LAYOUT, CARD_SIZE } from '../theme/tokens';
 
 const CARD_PRESETS_KEY = 'devcard.cardPresets';
 
@@ -104,18 +104,18 @@ export default function HomeScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
+      <Screen>
         <View style={styles.pad}>
           <Skeleton width={120} height={14} />
           <Skeleton width="70%" height={34} borderRadius={10} style={styles.skelMt} />
           <Skeleton width="100%" height={200} borderRadius={BORDER_RADIUS.xl} style={styles.skelMtLg} />
         </View>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
+    <Screen>
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
@@ -164,7 +164,7 @@ export default function HomeScreen() {
                 isDefault={defaultCard.isDefault}
                 preset={presets[defaultCard.id] ?? 'signal'}
                 owner={user?.username}
-                height={210}
+                height={CARD_SIZE.hero}
               />
             </Pressable>
             <View style={styles.heroActions}>
@@ -268,7 +268,7 @@ export default function HomeScreen() {
           ))
         )}
       </Sheet>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -281,8 +281,8 @@ const styles = StyleSheet.create({
   identity: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: LAYOUT.topOffset,
+    paddingHorizontal: LAYOUT.screenPadding,
+    paddingTop: SPACING.sm,
     paddingBottom: SPACING.lg,
   },
   identityText: { flex: 1, marginRight: SPACING.md },
