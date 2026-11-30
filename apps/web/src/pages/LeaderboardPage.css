@@ -12,7 +12,7 @@
 .leaderboard-header h1 {
   font-size: clamp(2.2rem, 5vw, 3.2rem);
   font-weight: 900;
-  font-family: 'Outfit', sans-serif;
+  font-family: var(--font-display), sans-serif;
   margin: 1rem 0 0.75rem;
 }
 
@@ -82,7 +82,7 @@
 
 .contributor-name {
   font-weight: 600;
-  font-family: 'Outfit', sans-serif;
+  font-family: var(--font-display), sans-serif;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -143,3 +143,4 @@
     width: 100%;
   }
 }
+

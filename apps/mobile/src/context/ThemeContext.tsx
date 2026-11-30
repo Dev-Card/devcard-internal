@@ -10,6 +10,7 @@ import {
   deriveSurfaces,
   isDarkColor,
   resolveFontFamilies,
+  ResolvedFonts,
 } from '../theme/tokens';
 
 const THEME_KEY = 'devcard.theme.mode';
@@ -20,7 +21,7 @@ type ThemeMode = 'dark' | 'light';
 
 interface ThemeContextType {
   colors: typeof COLORS;
-  fonts: { sans: string; display: string; mono: string };
+  fonts: ResolvedFonts;
   isDark: boolean;
   mode: ThemeMode;
   accentColor: string;
@@ -158,3 +159,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 export function useTheme() {
   return useContext(ThemeContext);
 }
+

@@ -331,7 +331,35 @@ export type FontOption = {
   ios: string;
 };
 
+/**
+ * Brand typography, bundled as static instances in
+ * android/app/src/main/assets/fonts. Display work is Funnel Display, everything
+ * else is Host Grotesk. Android resolves asset fonts by file name, iOS by
+ * PostScript name, so both are listed.
+ */
+export const BRAND_FONTS = {
+  display: {
+    '400': { android: 'funneldisplay_regular', ios: 'FunnelDisplay-Regular' },
+    '500': { android: 'funneldisplay_semibold', ios: 'FunnelDisplay-SemiBold' },
+    '600': { android: 'funneldisplay_semibold', ios: 'FunnelDisplay-SemiBold' },
+    '700': { android: 'funneldisplay_bold', ios: 'FunnelDisplay-Bold' },
+    '800': { android: 'funneldisplay_extrabold', ios: 'FunnelDisplay-ExtraBold' },
+    '900': { android: 'funneldisplay_extrabold', ios: 'FunnelDisplay-ExtraBold' },
+  },
+  sans: {
+    '400': { android: 'hostgrotesk_regular', ios: 'HostGrotesk-Regular' },
+    '500': { android: 'hostgrotesk_medium', ios: 'HostGrotesk-Medium' },
+    '600': { android: 'hostgrotesk_semibold', ios: 'HostGrotesk-SemiBold' },
+    '700': { android: 'hostgrotesk_bold', ios: 'HostGrotesk-Bold' },
+    '800': { android: 'hostgrotesk_bold', ios: 'HostGrotesk-Bold' },
+    '900': { android: 'hostgrotesk_bold', ios: 'HostGrotesk-Bold' },
+  },
+} as const;
+
+export const BRAND_FONT_ID = 'brand';
+
 export const FONT_OPTIONS: FontOption[] = [
+  { id: BRAND_FONT_ID, name: 'Funnel Display + Host Grotesk', android: 'hostgrotesk_regular', ios: 'HostGrotesk-Regular' },
   { id: 'system', name: 'System', android: 'sans-serif', ios: 'System' },
   { id: 'medium', name: 'Medium', android: 'sans-serif-medium', ios: 'Avenir Next' },
   { id: 'condensed', name: 'Condensed', android: 'sans-serif-condensed', ios: 'Avenir Next Condensed' },
@@ -352,12 +380,39 @@ export const FONT_OPTIONS: FontOption[] = [
   { id: 'palatino', name: 'Palatino', android: 'serif', ios: 'Palatino' },
 ];
 
-export const DEFAULT_FONT = 'medium';
+export const DEFAULT_FONT = BRAND_FONT_ID;
 
-export function resolveFontFamilies(fontId: string): { sans: string; display: string; mono: string } {
+export type ResolvedFonts = {
+  sans: string;
+  display: string;
+  mono: string;
+  /** Per-weight families for the brand pair; empty for other choices. */
+  sansWeights?: Record<string, string>;
+  displayWeights?: Record<string, string>;
+};
+
+const pickForPlatform = (pair: { android: string; ios: string }) =>
+  Platform.select({ ios: pair.ios, android: pair.android, default: pair.android }) as string;
+
+export function resolveFontFamilies(fontId: string): ResolvedFonts {
+  const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }) as string;
+
+  if (fontId === BRAND_FONT_ID) {
+    const sansWeights: Record<string, string> = {};
+    const displayWeights: Record<string, string> = {};
+    for (const [weight, pair] of Object.entries(BRAND_FONTS.sans)) sansWeights[weight] = pickForPlatform(pair);
+    for (const [weight, pair] of Object.entries(BRAND_FONTS.display)) displayWeights[weight] = pickForPlatform(pair);
+    return {
+      sans: sansWeights['400'],
+      display: displayWeights['800'],
+      mono,
+      sansWeights,
+      displayWeights,
+    };
+  }
+
   const option = FONT_OPTIONS.find(f => f.id === fontId) ?? FONT_OPTIONS[0];
   const family = Platform.select({ ios: option.ios, android: option.android, default: option.android }) as string;
-  const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }) as string;
   return { sans: family, display: family, mono };
 }
 
@@ -585,3 +640,5 @@ export const LAYOUT = {
   /** Extra top breathing room below the safe area on every screen. */
   topOffset: 24,
 };
+
+

@@ -274,14 +274,13 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { paddingBottom: SPACING.xxxl },
+  scroll: { paddingHorizontal: LAYOUT.screenPadding, paddingBottom: SPACING.xxxl },
   pad: { padding: SPACING.lg },
   skelMt: { marginTop: SPACING.md },
   skelMtLg: { marginTop: SPACING.lg },
   identity: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: LAYOUT.screenPadding,
     paddingTop: SPACING.sm,
     paddingBottom: SPACING.lg,
   },
@@ -315,11 +314,12 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   contactBody: { flex: 1, marginLeft: SPACING.md },
-  heroActions: { flexDirection: 'row', marginTop: SPACING.md, paddingHorizontal: SPACING.lg },
+  heroActions: { flexDirection: 'row', marginTop: SPACING.md },
   heroBtn: { flex: 1, marginHorizontal: SPACING.xs },
-  sectionSpacing: { marginTop: SPACING.xl, paddingHorizontal: SPACING.lg },
-  addLinks: { flexDirection: 'row', alignItems: 'center', marginHorizontal: SPACING.lg },
+  sectionSpacing: { marginTop: SPACING.xl },
+  addLinks: { flexDirection: 'row', alignItems: 'center' },
   addLinksText: { marginLeft: SPACING.sm },
-  pillWrap: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: SPACING.lg },
+  pillWrap: { flexDirection: 'row', flexWrap: 'wrap' },
   pill: { marginRight: SPACING.sm, marginBottom: SPACING.sm },
 });
+

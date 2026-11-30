@@ -39,10 +39,23 @@ export const PlatformRow: React.FC<Props> = ({
 }) => {
   const { colors } = useTheme();
 
+  // GitHub and X use near-black brand colours, which vanish on a dark plate.
+  // Those get a light plate instead so the mark stays legible.
+  const veryDarkBrand = (() => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(brandColor ?? '');
+    if (!m) return false;
+    const v = parseInt(m[1], 16);
+    const luminance = (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
+    return luminance < 0.18;
+  })();
+
+  const iconPlate = veryDarkBrand ? 'rgba(255,255,255,0.88)' : colors.bgElevated;
+  const iconColor = veryDarkBrand ? '#111111' : brandColor ?? colors.textPrimary;
+
   const body = (
     <View style={styles.row}>
-      <View style={[styles.iconBox, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
-        <Icon name={platformIcon(platform)} size={20} color={brandColor ?? colors.textPrimary} />
+      <View style={[styles.iconBox, { backgroundColor: iconPlate, borderColor: colors.border }]}>
+        <Icon name={platformIcon(platform)} size={20} color={iconColor} />
       </View>
 
       <View style={styles.text}>

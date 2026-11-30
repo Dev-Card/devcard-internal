@@ -38,16 +38,31 @@ export const AppText: React.FC<Props> = ({
     info: colors.info,
   };
 
-  // Monospaced variants always stay monospaced; everything else follows the
-  // user's chosen font family from Settings.
+  // Monospaced variants always stay monospaced. Display headings use the
+  // display face (Bodoni Moda) and body copy uses the text face (Public Sans);
+  // for the brand pair each weight maps to its own static file, so we drop the
+  // numeric fontWeight to avoid synthetic double-bolding.
   const isMono = variant === 'mono' || variant === 'monoLarge';
-  const family = isMono ? fonts.mono : variant === 'display' ? fonts.display : fonts.sans;
+  const spec = TYPOGRAPHY[variant] as { fontWeight?: string };
+  const weight = String(spec.fontWeight ?? '400');
+  const isDisplay = variant === 'display' || variant === 'h1' || variant === 'h2';
+
+  const weighted = isMono
+    ? undefined
+    : isDisplay
+      ? fonts.displayWeights?.[weight]
+      : fonts.sansWeights?.[weight];
+
+  const family = isMono
+    ? fonts.mono
+    : weighted ?? (isDisplay ? fonts.display : fonts.sans);
 
   return (
     <RNText
       style={[
         TYPOGRAPHY[variant] as any,
         { fontFamily: family, color: color ?? tones[tone] },
+        weighted ? { fontWeight: '400' } : null,
         align ? { textAlign: align } : null,
         style,
       ]}
