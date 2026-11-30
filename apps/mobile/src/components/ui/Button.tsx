@@ -51,7 +51,7 @@ export const Button: React.FC<Props> = ({
     ghost: { bg: 'transparent', fg: colors.textSecondary, border: 'transparent' },
   }[variant];
 
-  const fg = isDisabled ? colors.textMuted : palette.fg;
+  const fg = isDisabled ? colors.textSecondary : palette.fg;
 
   return (
     <Pressable
@@ -65,11 +65,11 @@ export const Button: React.FC<Props> = ({
         {
           height: HEIGHT[size],
           paddingHorizontal: PAD_X[size],
-          backgroundColor: palette.bg,
-          borderColor: palette.border,
+          backgroundColor: isDisabled ? colors.bgElevated : palette.bg,
+          borderColor: isDisabled ? colors.border : palette.border,
           borderRadius: BORDER_RADIUS.md,
           width: fullWidth ? '100%' : undefined,
-          opacity: isDisabled ? 0.5 : pressed ? 0.85 : 1,
+          opacity: pressed && !isDisabled ? 0.85 : 1,
         },
         variant === 'primary' && !isDisabled ? SHADOWS.accent : null,
         style,

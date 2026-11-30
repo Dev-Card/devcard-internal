@@ -28,17 +28,17 @@ export type AuthPalette = {
 export function authPalette(isDark: boolean): AuthPalette {
   if (isDark) {
     return {
-      heroFrom: '#0E1419',
-      heroTo: '#18242F',
-      heroAccent: '#4D9FFF',
+      heroFrom: '#0B0D0F',
+      heroTo: '#16191D',
+      heroAccent: '#F4F5F0',
       heroInk: '#F4F5F0',
       surface: '#0B0D0F',
       surfaceInset: '#14171A',
       text: '#F4F5F0',
       textSecondary: '#A1A8A3',
       textMuted: '#6E7671',
-      accent: '#4D9FFF',
-      accentSoft: 'rgba(77, 159, 255, 0.16)',
+      accent: '#F4F5F0',
+      accentSoft: 'rgba(255, 255, 255, 0.14)',
       border: '#232A2F',
       inputBg: '#14171A',
       // A black pill would vanish on a dark surface, so it inverts.
@@ -48,21 +48,22 @@ export function authPalette(isDark: boolean): AuthPalette {
     };
   }
   return {
-    heroFrom: '#EAF1FF',
-    heroTo: '#CFE0FF',
-    heroAccent: '#2563EB',
+    heroFrom: '#F4F4F4',
+    heroTo: '#E6E6E6',
+    heroAccent: '#111111',
     heroInk: '#0B0D0F',
     surface: '#FFFFFF',
-    surfaceInset: '#F6F7F9',
+    surfaceInset: '#F6F6F6',
     text: '#0B0D0F',
     textSecondary: '#6B7280',
     textMuted: '#9CA3AF',
-    accent: '#2563EB',
-    accentSoft: 'rgba(37, 99, 235, 0.10)',
+    accent: '#111111',
+    accentSoft: 'rgba(17, 17, 17, 0.08)',
     border: '#E5E7EB',
     inputBg: '#F3F4F6',
-    buttonBg: '#0B0D0F',
+    buttonBg: '#111111',
     buttonText: '#FFFFFF',
     socialLight: '#FFFFFF',
   };
 }
+

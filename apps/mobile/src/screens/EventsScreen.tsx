@@ -198,8 +198,12 @@ export default function EventsScreen({ navigation }: Props) {
         ) : events.length === 0 ? (
           <EmptyState
             icon="calendar-blank-outline"
-            title="No events found"
-            description="Nothing matches that search. Events are submitted on the DevCard website and go live right away."
+            title={query.trim() ? 'No events found' : 'No events yet'}
+            description={
+              query.trim()
+                ? 'Nothing matches that search. Try a city, country or event name.'
+                : 'Events are submitted on the DevCard website and go live right away.'
+            }
           />
         ) : (
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>

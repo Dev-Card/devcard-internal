@@ -5,7 +5,7 @@ export const API_BASE_URL: string = 'https://devcard-internal-backend.onrender.c
 
 export const APP_URL: string = __DEV__
   ? 'http://localhost:5173'
-  : 'https://devcard.dev';
+  : 'https://devcard-internal-seven.vercel.app';
 
 // Deep link scheme — must match android/app/build.gradle and ios/Info.plist
 export const DEEP_LINK_SCHEME = 'devcard';

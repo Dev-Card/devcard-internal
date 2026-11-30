@@ -30,6 +30,7 @@ import {
 } from '../components/ui';
 import { CardVisual, CARD_PRESETS, CardPreset } from '../components/CardVisual';
 import { SPACING, BORDER_RADIUS, LAYOUT, CARD_SIZE } from '../theme/tokens';
+import { APP_URL } from '../config';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { RouteProp } from '@react-navigation/native';
@@ -210,7 +211,7 @@ export default function CardsScreen() {
     navigation.setParams({ cardId: undefined });
   };
 
-  const getCardQrUrl = useCallback((cardId: string) => `devcard://card/${cardId}`, []);
+  const getCardQrUrl = useCallback((cardId: string) => `${APP_URL}/devcard/${cardId}`, []);
 
   const saveCardEdits = async () => {
     if (!selectedCard || !editTitle.trim() || editLinkIds.length === 0) return;
@@ -249,7 +250,11 @@ export default function CardsScreen() {
   const platformSummary = (card: Card) =>
     (card.links ?? [])
       .slice(0, 3)
-      .map(l => PLATFORMS[l.platform]?.name || l.platform)
+      .map(l => {
+        const name = PLATFORMS[l.platform]?.name || l.platform;
+        // Short brand names arrive lowercased from the API ("x").
+        return name.length <= 2 ? name.toUpperCase() : name;
+      })
       .join(' · ') || 'No platforms';
 
   const shareCard = async (card: Card) => {

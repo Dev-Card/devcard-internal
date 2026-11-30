@@ -22,6 +22,7 @@ import {
 import { CardVisual, CardPreset } from '../components/CardVisual';
 import { useContacts } from '../hooks/useContacts';
 import { SPACING, BORDER_RADIUS, LAYOUT, CARD_SIZE } from '../theme/tokens';
+import { APP_URL } from '../config';
 
 const CARD_PRESETS_KEY = 'devcard.cardPresets';
 
@@ -96,7 +97,7 @@ export default function HomeScreen() {
   const shareDefault = async () => {
     if (!defaultCard) return;
     try {
-      await Share.share({ message: `Open my DevCard: devcard://card/${defaultCard.id}` });
+      await Share.share({ message: `Open my DevCard: ${APP_URL}/devcard/${defaultCard.id}` });
     } catch {
       // cancelled
     }
@@ -169,7 +170,17 @@ export default function HomeScreen() {
             </Pressable>
             <View style={styles.heroActions}>
               <Button label="Share card" icon="share-variant-outline" onPress={shareDefault} style={styles.heroBtn} />
-              <Button label="View as others" icon="eye-outline" variant="secondary" onPress={() => navigation.navigate('Cards')} style={styles.heroBtn} />
+              <Button
+                label="View as others"
+                icon="eye-outline"
+                variant="secondary"
+                onPress={() =>
+                  user?.username
+                    ? navigation.navigate('DevCardView', { username: user.username })
+                    : navigation.navigate('Cards')
+                }
+                style={styles.heroBtn}
+              />
             </View>
           </>
         ) : (

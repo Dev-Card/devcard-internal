@@ -217,8 +217,8 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 
   // signal
-  signalBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
-  signalBody: { flex: 1, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg, justifyContent: 'space-between', paddingLeft: SPACING.lg + 4 },
+  signalBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 7 },
+  signalBody: { flex: 1, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg, justifyContent: 'space-between', paddingLeft: SPACING.lg + 8 },
   signalTitle: { fontSize: 30, lineHeight: 34 },
   signalFooter: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   owner: { flex: 1, marginRight: SPACING.sm },
@@ -252,3 +252,4 @@ const styles = StyleSheet.create({
 });
 
 export default CardVisual;
+
