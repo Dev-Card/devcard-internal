@@ -1,110 +1,357 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { signinSchema, signupSchema } from '../validations/organiser.validation';
-import bcrypt from "bcryptjs"
+import { loginSchema, oauthCallbackSchema, registerSchema } from '../validations/organiser.validation';
 import { handleDbError } from '../utils/error.util';
+import { comparePassword, hashPassword } from '../utils/encryption';
+import { logger } from '../utils/logger';
+import { Organizer } from '../models/organiser.model';
+import crypto from 'crypto'
+import bcrypt from 'bcryptjs';
+import config from '../config';
 
 const cookieOptions = {
   path: '/',
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'none' as const,
-  maxAge: 60 * 60 * 24, // 1 day
+  secure: true,
+  sameSite: 'none' as const, 
+  maxAge: 60 * 60 * 24, 
 };
+
+const stateCookie = {
+  path: '/',
+  httpOnly: true,
+  secure: true,
+  sameSite: 'none' as const, 
+  maxAge: 10 * 60, 
+}
 
 function setAuthCookie(reply: FastifyReply, token: string) {
   return reply.setCookie('accessToken', token, cookieOptions);
 }
+const fakeHashPromise = hashPassword('any-fake-password');
+const redirectUri = `${config.backend_url}/auth/github/callback`;
+const googleredirectUri = `${config.backend_url}/auth/github/callback`;
 
 export async function organizerAuthRoutes(
   app: FastifyInstance,
 ): Promise<void> {
-  // POST /organizers/signup
-  app.post('/signup', async (request, reply) => {
-    const parsed = signupSchema.safeParse(request.body);
+  // POST /auth/register
+  app.post('/auth/register', async (request, reply) => {
+    try {
+    const parsed = registerSchema.safeParse(request.body);
 
     if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
       return reply.status(400).send({
-        error: 'Validation failed',
-        details: parsed.error.flatten(),
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
       });
     }
 
-    const data = parsed.data;
+    const {email, name, password} = parsed.data;
 
-    try {
-      const passwordHash = await bcrypt.hash(data.password, 12);
+    const existingProfile = await Organizer.findOne({email: email})
 
-      const organizer = await app.prisma.organizerProfile.create({
-        data: {
-          name: data.name,
-          username: data.username,
-          email: data.email,
-          passwordHash,
-          organizationName: data.organizationName,
-          type: data.type,
-          description: data.description || null,
-          website: data.website || null,
-          phoneNumber: data.phoneNumber || null,
-          city: data.city || null,
-          country: data.country || null,
-          // status defaults to PENDING in Prisma
-        },
-        select: {
-          id: true,
-          name: true,
-          username: true,
-          email: true,
-          organizationName: true,
-          type: true,
-          status: true,
-          createdAt: true,
-        },
+    if(existingProfile){
+      logger.warn('orgainser email already exists', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 409,
       });
 
-      const token = await reply.jwtSign(
-        {
-          id: organizer.id,
-          sub: organizer.id,
-          accountType: 'ORGANIZER',
-        },
-        { expiresIn: '1d' },
-      );
+      return reply.status(409).send({
+        success: false, 
+        message: "Unable to complete registration. Please review your details and try again."
+      })
+    }
+    const hashedPassword = await hashPassword(password)
+    const verificationToken = crypto.randomBytes(32).toString('hex');
 
-      setAuthCookie(reply, token);
+    const verificationTokenHash = crypto
+      .createHash('sha256')
+      .update(verificationToken)
+      .digest('hex');
 
-      return reply.status(201).send({
-        message: 'Organizer account created',
-        organizer,
-      });
+    const verificationExpires = new Date(Date.now() + 15 * 60 * 1000);
+
+    const organizer = await Organizer.create({
+      email: email, 
+      password: hashedPassword, 
+      orgainzerName: name, 
+      tokenVersion: 1, 
+      emailVerificationExpires: verificationExpires, 
+      emailVerificationToken: verificationTokenHash
+    })
+
+    //TODO: Need to create sendemail function 
+
+    const token = await reply.jwtSign(
+      {
+        id: organizer.id,
+        sub: organizer.id,
+        accountType: 'ORGANIZER',
+        version: organizer.tokenVersion, 
+      },
+      { expiresIn: '1d' },
+    );
+
+    setAuthCookie(reply, token)
+
+    return reply.status(201).send({
+      message: 'Organizer account created',
+      redirectTo: 'Account created. Please verify your email', 
+      emailVerified: organizer.emailVerified
+    });
+
     } catch (err: unknown) {
       handleDbError(err , request, reply)
     }
   });
 
-  // POST /organizers/signin
-  app.post('/signin', async (request, reply) => {
-    const parsed = signinSchema.safeParse(request.body);
-
-    if (!parsed.success) {
+  // POST /organizers/login
+  app.post('/login', async (request, reply) => {
+    try {
+      const parsed = loginSchema.safeParse(request.body);
+      
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+      });
+      
       return reply.status(400).send({
-        error: 'Invalid email or password format',
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+    
+    const { email, password } = parsed.data;
+
+    const organizer = await Organizer.findOne({email: email})
+
+    const hash = organizer ? organizer.password : await fakeHashPromise;
+    const isPasswordValid = await comparePassword(password, hash);
+
+    if (!organizer || !isPasswordValid) {
+      logger.warn('orgainzer does not exist with this email', {
+        method: request.method,
+        route: request.routeOptions.url,
+        reason: !organizer ? 'EMAIL_NOT_FOUND' : 'WRONG_PASSWORD',
+        statusCode: 401,
+      });
+
+      return reply.status(401).send({
+        success: false, 
+        error: 'Invalid email or password.',
       });
     }
 
-    const { email, password } = parsed.data;
-
-    try {
-      const organizer = await app.prisma.organizerProfile.findUnique({
-        where: { email },
+    if (!organizer.emailVerified) {
+      logger.warn('orgainzer email is not verified', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 403,
       });
 
-      if (
-        !organizer ||
-        !(await bcrypt.compare(password, organizer.passwordHash))
-      ) {
-        return reply.status(401).send({
-          error: 'Invalid email or password',
+      return reply.code(403).send({
+        success: false, 
+        error: "Please verify your email before logging in",
+      });
+    }
+
+    const token = await reply.jwtSign(
+      {
+        id: organizer.id,
+        sub: organizer.id,
+        accountType: 'ORGANIZER',
+        version: organizer.tokenVersion, 
+      },
+      { expiresIn: '1d' },
+    );
+
+    setAuthCookie(reply, token)
+
+    return reply.send({
+      success: true, 
+      message: 'Signed in successfully',
+      organizer: {
+        id: organizer.id,
+        organizationName: organizer.organizationName,
+        type: organizer.type,
+      },
+    });
+    } catch (err: unknown) {
+      handleDbError(err, request, reply)
+    }
+  });
+
+  // 1. Sends user to GitHub
+  app.get('/github', async (request, reply) => {
+    try {
+      const clientId = config.organizerGithubClientId
+  
+      if (!clientId) {
+        logger.error('GitHub client id is missing',{
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
         });
+  
+        return reply.status(500).send({ 
+          success: false,
+          error: 'GitHub login is unavailable' 
+        });
+      }
+  
+      const state = crypto.randomBytes(32).toString('hex');
+
+      reply.setCookie('organizer_oauth_state', state, stateCookie);
+
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: 'read:user user:email',
+        state,
+      });
+  
+      return reply.redirect(`https://github.com/login/oauth/authorize?${params}`);
+    } catch (error) {
+      reply.status(500).send({ 
+        success: false, 
+        error: 'Internal Server Error' 
+      });
+    }
+  });
+
+  app.get('/github/callback', async (request, reply) => {
+    try {
+      const storedState = request.cookies?.organizer_oauth_state;
+      
+      const parsed = oauthCallbackSchema.safeParse(request.query);
+      if (!parsed.success || !storedState || parsed.data.state !== storedState) {
+        logger.warn('invalid oauth callback', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+
+        reply.clearCookie('organizer_oauth_state', stateCookie);
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'Invalid GitHub login request' 
+        });
+      }
+      reply.clearCookie('organizer_oauth_state', stateCookie);
+      
+      const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          client_id: config.organizerGithubClientId, 
+          client_secret: config.organizerGithubClientSecret,
+          code: parsed.data.code,
+          redirect_uri: redirectUri,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const tokenData = (await tokenRes.json()) as { access_token?: string; error?: string };
+
+      if (!tokenRes.ok || !tokenData.access_token) {
+        logger.warn('GitHub token exchange failed', { 
+          method: request.method,
+          route: request.routeOptions.url,
+          error: tokenData.error,
+          statusCode: 400 
+        });
+        return reply.status(400).send({ 
+          success: false,
+          error: 'GitHub login failed' 
+        });
+      }
+
+      const headers = {
+        Authorization: `Bearer ${tokenData.access_token}`,
+        Accept: 'application/vnd.github+json',
+      };
+      
+      const [userRes, emailsRes] = await Promise.all([
+        fetch('https://api.github.com/user', { headers, signal: AbortSignal.timeout(10_000) }),
+        fetch('https://api.github.com/user/emails', { headers, signal: AbortSignal.timeout(10_000) }),
+      ]);
+
+      if (!userRes.ok || !emailsRes.ok) {
+        logger.warn('GitHub profile request failed', {
+          method: request.method,
+          route: request.routeOptions.url, 
+          statusCode: 502 
+        });
+
+        return reply.status(502).send({ 
+          success: false, 
+          error: 'GitHub login failed' 
+        });
+      }
+
+      const githubUser = (await userRes.json()) as { id: number; login: string; name: string | null };
+      const emails = (await emailsRes.json()) as { email: string; primary: boolean; verified: boolean }[];
+      const email = emails.find((e) => e.primary && e.verified)?.email.toLowerCase();
+
+      if (!email) {
+        logger.warn('No verified email on GitHub', {
+          method: request.method,
+          route: request.routeOptions.url, 
+          statusCode: 400 
+        });
+
+        return reply.status(400).send({ 
+          success: false,
+          error: 'No verified email on GitHub' 
+        });
+      }
+
+      const githubId = String(githubUser.id);
+      let organizer = await Organizer.findOne({ githubId });
+
+      if (!organizer) {
+        const existing = await Organizer.findOne({ email });
+
+        if (existing) {
+          if (!existing.emailVerified || existing.githubId) {
+            logger.warn('GitHub account linking refused', { 
+              method: request.method,
+              route: request.routeOptions.url, 
+              organizerId: existing.id, 
+              statusCode: 409 
+            });
+            return reply.status(409).send({
+              success: false,
+              error: 'Unable to sign in with GitHub. Try signing in with your password.',
+            });
+          }
+          existing.githubId = githubId;
+          organizer = await existing.save();
+        } else {
+          const hashPassword = await bcrypt.hash( crypto.randomBytes(32).toString('hex'), 12)
+
+          organizer = await Organizer.create({
+            email,
+            githubId,
+            password: hashPassword, 
+            orgainzerName: githubUser.name || githubUser.login,
+            emailVerified: true,  //need to research about this 
+            tokenVersion: 1,
+          });
+        }
       }
 
       const token = await reply.jwtSign(
@@ -112,31 +359,217 @@ export async function organizerAuthRoutes(
           id: organizer.id,
           sub: organizer.id,
           accountType: 'ORGANIZER',
+          version: organizer.tokenVersion,
         },
         { expiresIn: '1d' },
       );
 
       setAuthCookie(reply, token);
-
-      return reply.send({
-        message: 'Signed in successfully',
-        organizer: {
-          id: organizer.id,
-          name: organizer.name,
-          username: organizer.username,
-          email: organizer.email,
-          organizationName: organizer.organizationName,
-          type: organizer.type,
-          status: organizer.status,
-        },
-      });
+      return reply.redirect(`${config.publicAppUrl}/dashboard`);
     } catch (err: unknown) {
-      request.log.error({ err }, 'Organizer signin failed');
+      handleDbError(err, request , reply)
+    }
+  });
 
+  // 1. Sends user to Google
+  app.get('/google', async (request, reply) => {
+    try {
+      const clientId = config.organizerGoogleClientId
+
+      if (!clientId) {
+        logger.error('Google client id is missing', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+        });
+
+        return reply.status(500).send({
+          success: false,
+          error: 'Google login is unavailable',
+        });
+      }
+
+      const state = crypto.randomBytes(32).toString('hex');
+      reply.setCookie('organizer_oauth_state', state, stateCookie);
+
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: googleredirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state,
+        access_type: 'online',
+      });
+
+      return reply.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+    } catch (error) {
       return reply.status(500).send({
-        error: 'Internal server error',
+        success: false,
+        error: 'Internal Server Error',
       });
     }
+  });
+
+  app.get('/google/callback', async (request, reply) => {
+  try {
+    const storedState = request.cookies?.organizer_oauth_state;
+
+    const parsed = oauthCallbackSchema.safeParse(request.query);
+
+    if (!parsed.success ||!storedState || parsed.data.state !== storedState) {
+      logger.warn('Invalid Google OAuth callback', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+      });
+
+      reply.clearCookie('organizer_oauth_state', stateCookie);
+
+      return reply.status(400).send({
+        success: false,
+        error: 'Invalid Google login request',
+      });
+    }
+
+    reply.clearCookie('organizer_oauth_state', stateCookie);
+
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        client_id: config.organizerGoogleClientId,
+        client_secret: config.organizerGoogleClientSecret,
+        code: parsed.data.code,
+        grant_type: 'authorization_code',
+        redirect_uri: googleredirectUri,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const tokenData = (await tokenRes.json()) as {
+      access_token?: string;
+      id_token?: string;
+      error?: string;
+    };
+
+    if (!tokenRes.ok || !tokenData.access_token) {
+      logger.warn('Google token exchange failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        error: tokenData.error,
+        statusCode: 400,
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: 'Google login failed',
+      });
+    }
+
+    const userRes = await fetch(
+      'https://www.googleapis.com/oauth2/v2/userinfo',
+      {
+        headers: {
+          Authorization: `Bearer ${tokenData.access_token}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+
+    if (!userRes.ok) {
+      logger.warn('Google profile request failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 502,
+      });
+
+      return reply.status(502).send({
+        success: false,
+        error: 'Google login failed',
+      });
+    }
+
+    const googleUser = (await userRes.json()) as {
+      id: string;
+      email: string;
+      verified_email: boolean;
+      name: string;
+      picture?: string;
+    };
+
+    if (!googleUser.id || !googleUser.email || !googleUser.verified_email) {
+
+      logger.warn({
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: 'No verified email returned by Google'
+      })
+
+      return reply.status(400).send({
+        success: false,
+        error: 'No verified email returned by Google',
+      });
+    }
+
+    const email = googleUser.email.trim().toLowerCase();
+    const googleId = String(googleUser.id);
+
+    let organizer = await Organizer.findOne({ googleId });
+
+    if (!organizer) {
+      const existing = await Organizer.findOne({ email });
+
+      if (existing) {
+        if (!existing.emailVerified || existing.googleId) {
+          logger.warn('Google account linking refused', {
+            method: request.method,
+            route: request.routeOptions.url,
+            organizerId: existing.id,
+            statusCode: 409,
+          });
+
+          return reply.status(409).send({
+            success: false,
+            error: 'Unable to sign in with Google. Try signing in with your password.',
+          });
+        }
+
+        existing.googleId = googleId;
+        organizer = await existing.save();
+      } else {
+        const hashPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12 );
+
+        organizer = await Organizer.create({
+          email,
+          googleId,
+          password: hashPassword,
+          orgainzerName: googleUser.name,
+          emailVerified: true,
+          tokenVersion: 1,
+        });
+      }
+    }
+
+    const token = await reply.jwtSign(
+      {
+        id: organizer.id,
+        sub: organizer.id,
+        accountType: 'ORGANIZER',
+        version: organizer.tokenVersion,
+      },
+      { expiresIn: '1d' },
+    );
+
+    setAuthCookie(reply, token);
+
+    return reply.redirect(`${config.publicAppUrl}/dashboard`);
+
+  } catch (err: unknown) {
+    handleDbError(err, request, reply);
+  }
   });
 
   // POST /organizers/logout
@@ -145,63 +578,8 @@ export async function organizerAuthRoutes(
       .clearCookie('accessToken', { path: '/' })
       .send({ message: 'Signed out successfully' });
   });
-
-  // GET /organizers/me
-  app.get('/me', async (request, reply) => {
-    try {
-      const token = request.cookies.accessToken;
-
-      if (!token) {
-        return reply.status(401).send({
-          error: 'Authentication required',
-        });
-      }
-
-      const decoded = await app.jwt.verify<{
-        id: string;
-        sub: string;
-        accountType: string;
-      }>(token);
-
-      if (decoded.accountType !== 'ORGANIZER') {
-        return reply.status(403).send({
-          error: 'Organizer access required',
-        });
-      }
-
-      const organizer = await app.prisma.organizerProfile.findUnique({
-        where: { id: decoded.id },
-        select: {
-          id: true,
-          name: true,
-          username: true,
-          email: true,
-          organizationName: true,
-          type: true,
-          description: true,
-          website: true,
-          logoUrl: true,
-          phoneNumber: true,
-          city: true,
-          country: true,
-          status: true,
-          createdAt: true,
-        },
-      });
-
-      if (!organizer) {
-        return reply.status(404).send({
-          error: 'Organizer not found',
-        });
-      }
-
-      return reply.send({ organizer });
-    } catch (err: unknown) {
-      request.log.error({ err }, 'Organizer authentication failed');
-
-      return reply.status(401).send({
-        error: 'Invalid or expired authentication token',
-      });
-    }
-  });
 }
+
+  
+
+

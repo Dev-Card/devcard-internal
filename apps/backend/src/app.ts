@@ -9,7 +9,6 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, {type FastifyInstance, type FastifyReply, type FastifyRequest} from 'fastify';
 
-import { prismaPlugin } from './plugins/prisma.js';
 import { redisPlugin } from './plugins/redis.js';
 import { refreshTokenCleanupPlugin } from './plugins/refreshTokenCleanup.js';
 import { analyticsRoutes } from './routes/analytics.js';
@@ -24,15 +23,14 @@ import { publicRoutes } from './routes/public.js';
 import { teamRoutes } from './routes/team.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { extractRawJwt, blocklistKey } from './utils/jwt.js';
-import { validateEnv } from './utils/validateEnv.js';
 import { organizerAuthRoutes } from './routes/organiser.js';
 
 import type { AuthenticatedUser } from './types/fastify.js';
+import config from './config/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export async function buildApp(): Promise<FastifyInstance> {
-  validateEnv();
   const app = Fastify({
     logger: {
       level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
@@ -49,7 +47,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(cors, {
-    origin: process.env.PUBLIC_APP_URL || 'http://localhost:5173',
+    origin: config.publicAppUrl, 
     credentials: true,
   });
 
@@ -82,11 +80,6 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024 } });
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
-
-// ─── Database & Cache Plugins ───
-if (process.env.NODE_ENV !== 'test') {
-  await app.register(prismaPlugin);
-}
 
 if (process.env.NODE_ENV !== 'test') {
   await app.register(redisPlugin);
