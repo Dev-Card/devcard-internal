@@ -112,17 +112,17 @@ if (process.env.NODE_ENV !== 'test') {
     }
   });
 
-  await app.register(authRoutes, { prefix: '/auth' });
-  await app.register(profileRoutes, { prefix: '/api/profiles' });
-  await app.register(cardRoutes, { prefix: '/api/cards' });
-  await app.register(publicRoutes, { prefix: '/api/u' });
-  await app.register(followRoutes, { prefix: '/api/follow' });
-  await app.register(connectRoutes, { prefix: '/api/connect' });
-  await app.register(analyticsRoutes, { prefix: '/api/analytics' });
-  await app.register(eventRoutes, { prefix: '/api/events' });
-  await app.register(nfcRoutes, { prefix: '/api/nfc' });
-  await app.register(teamRoutes, { prefix: '/api/teams' });
-  await app.register(webhookRoutes, { prefix: '/api/webhooks' });
+  // await app.register(authRoutes, { prefix: '/auth' });
+  // await app.register(profileRoutes, { prefix: '/api/profiles' });
+  // await app.register(cardRoutes, { prefix: '/api/cards' });
+  // await app.register(publicRoutes, { prefix: '/api/u' });
+  // await app.register(followRoutes, { prefix: '/api/follow' });
+  // await app.register(connectRoutes, { prefix: '/api/connect' });
+  // await app.register(analyticsRoutes, { prefix: '/api/analytics' });
+  // await app.register(eventRoutes, { prefix: '/api/events' });
+  // await app.register(nfcRoutes, { prefix: '/api/nfc' });
+  // await app.register(teamRoutes, { prefix: '/api/teams' });
+  // await app.register(webhookRoutes, { prefix: '/api/webhooks' });
   await app.register(organizerAuthRoutes, {prefix: '/organizers'})
   
   app.get('/health', async () => ({
