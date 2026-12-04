@@ -83,7 +83,7 @@ export async function organizerAuthRoutes(
     const organizer = await Organizer.create({
       email: email, 
       password: hashedPassword, 
-      orgainzerName: name, 
+      organizationName: name, 
       tokenVersion: 1, 
       emailVerificationExpires: verificationExpires, 
       emailVerificationToken: verificationTokenHash
@@ -347,7 +347,7 @@ export async function organizerAuthRoutes(
             email,
             githubId,
             password: hashPassword, 
-            orgainzerName: githubUser.name || githubUser.login,
+            organizationName: githubUser.name || githubUser.login,
             emailVerified: true,  //need to research about this 
             tokenVersion: 1,
           });
@@ -546,7 +546,7 @@ export async function organizerAuthRoutes(
           email,
           googleId,
           password: hashPassword,
-          orgainzerName: googleUser.name,
+          organizationName: googleUser.name,
           emailVerified: true,
           tokenVersion: 1,
         });

@@ -1,6 +1,5 @@
-import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { Schema, model, type InferSchemaType } from "mongoose";
 import { OrganizerType, Role, OrganizerStatus,  } from "./types"; 
-import { fa } from "zod/v4/locales";
 
 const isValidUrl = (value: string): boolean => {
   try {
@@ -106,5 +105,5 @@ OrganizerProfileSchema.virtual("events", {
 
 export type OrganizerProfile = InferSchemaType<typeof OrganizerProfileSchema>;
 
-export const Organizer = models.OrganizerProfile ?? model("OrganizerProfile", OrganizerProfileSchema);
+export const Organizer = model("OrganizerProfile", OrganizerProfileSchema);
 
