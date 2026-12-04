@@ -64,5 +64,17 @@ const oauthCallbackSchema = z
       .length(64, 'Invalid OAuth state')
       .regex(/^[a-f0-9]{64}$/, 'Invalid OAuth state format'),
   })
+
+
+const verifyEmailSchema = z
+  .object({
+    token: z
+      .string({
+        required_error: 'Verification token is required',
+        invalid_type_error: 'Verification token must be a string',
+      })
+      .length(64, 'Invalid verification token length')
+      .regex(/^[a-f0-9]{64}$/, 'Invalid verification token format'),
+  })
   
-export { registerSchema , loginSchema, oauthCallbackSchema}
+export { registerSchema , loginSchema, oauthCallbackSchema, verifyEmailSchema}

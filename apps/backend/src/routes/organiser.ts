@@ -1,5 +1,5 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
-import { loginSchema, oauthCallbackSchema, registerSchema } from '../validations/organiser.validation';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { loginSchema, oauthCallbackSchema, registerSchema, verifyEmailSchema } from '../validations/organiser.validation';
 import { handleDbError } from '../utils/error.util';
 import { comparePassword, hashPassword } from '../utils/encryption';
 import { logger } from '../utils/logger';
@@ -35,7 +35,7 @@ export async function organizerAuthRoutes(
   app: FastifyInstance,
 ): Promise<void> {
   // POST /auth/register
-  app.post('/auth/register', async (request, reply) => {
+  app.post('/auth/register', async (request:FastifyRequest, reply:FastifyReply) => {
     try {
     const parsed = registerSchema.safeParse(request.body);
 
@@ -115,7 +115,7 @@ export async function organizerAuthRoutes(
   });
 
   // POST /organizers/login
-  app.post('/auth/login', async (request, reply) => {
+  app.post('/auth/login', async (request:FastifyRequest, reply:FastifyReply) => {
     try {
       const parsed = loginSchema.safeParse(request.body);
       
@@ -195,7 +195,7 @@ export async function organizerAuthRoutes(
   });
 
   // 1. Sends user to GitHub
-  app.get('/auth/github', async (request, reply) => {
+  app.get('/auth/github', async (request:FastifyRequest, reply:FastifyReply) => {
     try {
       const clientId = config.organizerGithubClientId
   
@@ -232,7 +232,7 @@ export async function organizerAuthRoutes(
     }
   });
 
-  app.get('/github/callback', async (request, reply) => {
+  app.get('/github/callback', async (request:FastifyRequest, reply:FastifyReply) => {
     try {
       const storedState = request.cookies?.organizer_oauth_state;
       
@@ -372,7 +372,7 @@ export async function organizerAuthRoutes(
   });
 
   // 1. Sends user to Google
-  app.get('/auth/google', async (request, reply) => {
+  app.get('/auth/google', async (request:FastifyRequest, reply: FastifyReply) => {
     try {
       const clientId = config.organizerGoogleClientId
 
@@ -410,7 +410,7 @@ export async function organizerAuthRoutes(
     }
   });
 
-  app.get('/google/callback', async (request, reply) => {
+  app.get('/google/callback', async (request:FastifyRequest, reply: FastifyReply) => {
   try {
     const storedState = request.cookies?.organizer_oauth_state;
 
@@ -573,10 +573,68 @@ export async function organizerAuthRoutes(
   });
 
   // POST /organizers/logout
-  app.post('/auth/logout', async (_request, reply) => {
+  app.post('/auth/logout', async (_request, reply:FastifyReply) => {
     return reply
       .clearCookie('accessToken', { path: '/' })
       .send({ message: 'Signed out successfully' });
+  });
+
+  app.post('/auth/verify-email', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = verifyEmailSchema.safeParse(request.query);
+
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const { token } = parsed.data;
+
+      const verificationTokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+      const organizer = await Organizer.findOne({
+        emailVerificationToken: verificationTokenHash,
+        emailVerificationExpires: { $gt: new Date() },
+        emailVerified: false,
+      });
+
+      if (!organizer) {
+        logger.warn('Invalid or expired verification link', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+          });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'Invalid or expired verification link', 
+        });
+      }
+
+      organizer.emailVerified = true 
+      organizer.emailVerificationToken = null;
+      organizer.emailVerificationExpires = null;
+
+      await organizer.save()
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Email verified successfully',
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
   });
 }
 
