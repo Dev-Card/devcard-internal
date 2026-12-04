@@ -7,6 +7,7 @@ import { Organizer } from '../models/organiser.model';
 import crypto from 'crypto'
 import bcrypt from 'bcryptjs';
 import config from '../config';
+import { sendVerificationEmail } from '../services/emailService';
 
 const cookieOptions = {
   path: '/',
@@ -89,7 +90,7 @@ export async function organizerAuthRoutes(
       emailVerificationToken: verificationTokenHash
     })
 
-    //TODO: Need to create sendemail function 
+    await sendVerificationEmail({email, organizerName: name, verificationToken})
 
     const token = await reply.jwtSign(
       {

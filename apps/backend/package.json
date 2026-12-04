@@ -29,6 +29,7 @@
     "fastify-plugin": "^5.0.0",
     "ioredis": "^5.4.0",
     "mongoose": "^9.13.2",
+    "nodemailer": "^10.6.3",
     "qrcode": "^1.5.0",
     "tsx": "^4.0.0",
     "typescript-eslint": "^8.59.3",
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.0",
     "eslint": "^10.4.0",
     "eslint-import-resolver-typescript": "^4.4.4",

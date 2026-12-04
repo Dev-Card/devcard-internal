@@ -19,6 +19,11 @@ interface Config {
   githubRedirectUri: string;
   publicAppUrl: string;
   backend_url: string
+  smtp_host: string; 
+  smtp_port: number
+  smtp_user:string; 
+  smtp_password:string; 
+  smtp_from:string; 
 }
 
 function loadConfig(): Config {
@@ -40,6 +45,12 @@ function loadConfig(): Config {
   const publicAppUrl = process.env.PUBLIC_APP_URL;
   const backend_url = process.env.BACKEND_URL;
 
+  const smtpHost = process.env.SMTP_HOST;
+  const smtpPort = process.env.SMTP_PORT;
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPassword = process.env.SMTP_PASSWORD;
+  const smtpFrom = process.env.SMTP_FROM;
+
   const requiredEnv = [
     nodeEnvironment, port, mongoUrl, jwtSecret, accessTokenExpiry,
     databaseName, organizerGoogleClientId,
@@ -53,7 +64,7 @@ function loadConfig(): Config {
     throw new Error('Environment variable is missing');
   }
 
-  const numericEnv = [port];
+  const numericEnv = [port, smtpPort];
 
   if (numericEnv.some((value) => Number.isNaN(Number(value)))) {
     logger.error('Invalid numeric environment variable');
@@ -74,7 +85,12 @@ function loadConfig(): Config {
     !organizerGithubClientSecret ||
     !githubRedirectUri ||
     !publicAppUrl ||
-    !backend_url
+    !backend_url ||
+    !smtpFrom || 
+    !smtpPort || 
+    !smtpPassword || 
+    !smtpUser || 
+    !smtpHost  
   ) {
     throw new Error('Environment variable is missing');
   }
@@ -93,7 +109,12 @@ function loadConfig(): Config {
     organizerGithubClientSecret,
     githubRedirectUri,
     publicAppUrl,
-    backend_url
+    backend_url, 
+    smtp_host:smtpHost, 
+    smtp_user:smtpUser, 
+    smtp_port: Number(smtpPort), 
+    smtp_password: smtpPassword, 
+    smtp_from: smtpFrom, 
   };
 }
 
