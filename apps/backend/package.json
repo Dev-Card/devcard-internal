@@ -11,11 +11,6 @@
     "test:watch": "vitest",
     "lint:fix": "eslint src/ --fix",
     "lint": "eslint src/",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
-    "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio",
-    "generate": "prisma generate",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
