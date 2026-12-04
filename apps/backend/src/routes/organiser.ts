@@ -115,7 +115,7 @@ export async function organizerAuthRoutes(
   });
 
   // POST /organizers/login
-  app.post('/login', async (request, reply) => {
+  app.post('/auth/login', async (request, reply) => {
     try {
       const parsed = loginSchema.safeParse(request.body);
       
@@ -195,7 +195,7 @@ export async function organizerAuthRoutes(
   });
 
   // 1. Sends user to GitHub
-  app.get('/github', async (request, reply) => {
+  app.get('/auth/github', async (request, reply) => {
     try {
       const clientId = config.organizerGithubClientId
   
@@ -372,7 +372,7 @@ export async function organizerAuthRoutes(
   });
 
   // 1. Sends user to Google
-  app.get('/google', async (request, reply) => {
+  app.get('/auth/google', async (request, reply) => {
     try {
       const clientId = config.organizerGoogleClientId
 
@@ -573,7 +573,7 @@ export async function organizerAuthRoutes(
   });
 
   // POST /organizers/logout
-  app.post('/logout', async (_request, reply) => {
+  app.post('/auth/logout', async (_request, reply) => {
     return reply
       .clearCookie('accessToken', { path: '/' })
       .send({ message: 'Signed out successfully' });
