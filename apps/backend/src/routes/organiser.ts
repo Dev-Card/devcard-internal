@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { loginSchema, oauthCallbackSchema, registerSchema, verifyEmailSchema } from '../validations/organiser.validation';
+import { loginSchema, oauthCallbackSchema, registerSchema, resendVerificationSchema, verifyEmailSchema } from '../validations/organiser.validation';
 import { handleDbError } from '../utils/error.util';
 import { comparePassword, hashPassword } from '../utils/encryption';
 import { logger } from '../utils/logger';
@@ -631,6 +631,131 @@ export async function organizerAuthRoutes(
       return reply.status(200).send({
         success: true,
         message: 'Email verified successfully',
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  });
+
+  app.post('/auth/resend-verification', {
+    config : {
+      rateLimit: {
+        max: 3, 
+        timeWindow: '15 minutes'
+      }
+    }
+  },  async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = resendVerificationSchema.safeParse(request.body);
+
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const { email } = parsed.data;
+
+      const genericResponse = {
+        success: true,
+        error:
+          'If an unverified account exists with this email, a verification link will be sent.',
+      };
+
+      const organizer = await Organizer.findOne({ email });
+
+      if (!organizer || organizer.emailVerified) {
+        logger.warn('Email does not exist', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+        })
+
+        return reply.status(200).send(genericResponse);
+      }
+
+      const cooldownMs =  60 * 1000;
+      const now = new Date();
+
+      if (organizer.emailVerificationLastSentAt &&
+        now.getTime() - organizer.emailVerificationLastSentAt.getTime() < cooldownMs
+      ) {
+        return reply.status(200).send(genericResponse);
+      }
+
+      const verificationToken = crypto.randomBytes(32).toString('hex');
+
+      const verificationTokenHash = crypto
+        .createHash('sha256')
+        .update(verificationToken)
+        .digest('hex');
+
+      const verificationExpires = new Date(now.getTime() + 15 * 60 * 1000);
+
+      const updatedOrganizer = await Organizer.findOneAndUpdate(
+        {
+          _id: organizer._id,
+          emailVerified: false,
+          $or: [
+            { emailVerificationLastSentAt: null },
+            { emailVerificationLastSentAt: { $exists: false } },
+            { emailVerificationLastSentAt: { $lte: new Date(now.getTime() - cooldownMs) } },
+          ],
+        },
+        {
+          $set: {
+            emailVerificationToken: verificationTokenHash,
+            emailVerificationExpires: verificationExpires,
+            emailVerificationLastSentAt: now,
+          },
+        },
+        { new: true },
+      );
+
+      if (!updatedOrganizer) {
+        return reply.status(200).send(genericResponse);
+      }
+
+      try {
+        await sendVerificationEmail({
+          email: updatedOrganizer.email, 
+          organizerName: updatedOrganizer.organizationName,
+          verificationToken
+        })
+      } catch (error) {
+        await Organizer.updateOne(
+          {
+            _id: updatedOrganizer._id,
+            emailVerificationToken: verificationTokenHash,
+          },
+          {
+            $set: {
+              emailVerificationToken: null,
+              emailVerificationExpires: null,
+            },
+          },
+        );
+
+        logger.warn("Delivery failed", {
+          method: request.method,
+          route: request.routeOptions.url,
+          message: (error as Error).message
+        })
+      }
+
+      return reply.status(200).send({
+        success: true,
+        message: 'If an unverified account exists with this email, a verification link will be sent.',
       });
 
     } catch (error) {

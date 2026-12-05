@@ -16,7 +16,7 @@ const registerSchema = z.object({
   password: z
     .string({ required_error: 'Password is required' })
     .min(8, 'Password must contain at least 8 characters')
-    .max(128, 'Password must not exceed 128 characters')
+    .max(72, 'Password must not exceed 128 characters')
     .regex(
       passwordRegex,
       'Password must contain uppercase and lowercase letters, a number, and a special character, with no spaces',
@@ -43,7 +43,7 @@ const loginSchema = z
     password: z
       .string({ required_error: 'Password is required' })
       .min(8, 'Password must contain at least 8 characters')
-      .max(128, 'Password must not exceed 128 characters')
+      .max(72, 'Password must not exceed 128 characters')
       .regex(
         passwordRegex,
         'Password must contain uppercase and lowercase letters, a number, and a special character, with no spaces',
@@ -77,4 +77,14 @@ const verifyEmailSchema = z
       .regex(/^[a-f0-9]{64}$/, 'Invalid verification token format'),
   })
   
-export { registerSchema , loginSchema, oauthCallbackSchema, verifyEmailSchema}
+
+const resendVerificationSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .trim()
+    .toLowerCase()
+    .min(5, 'Email is too short')
+    .max(254, 'Email is too long')
+    .regex(emailRegex, 'Enter a valid email address'),
+})
+export { registerSchema , loginSchema, oauthCallbackSchema, verifyEmailSchema, resendVerificationSchema}

@@ -88,6 +88,10 @@ const OrganizerProfileSchema = new Schema(
       type: Date,
       default: null,
     },
+    emailVerificationLastSentAt: {
+      type: Date,
+      default: null,
+    },
     status: {
       type: String,
       enum: Object.values(OrganizerStatus),

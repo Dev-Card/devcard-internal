@@ -1,4 +1,4 @@
-import { Schema } from "mongoose";
+import { Schema, model, type InferSchemaType  } from "mongoose";
 import {Role} from './index'
 
 const isValidUrl = (value: string): boolean => {
@@ -99,4 +99,6 @@ UserSchema.index(
   { phoneNumber: 1 },
   { unique: true, partialFilterExpression: { phoneNumber: { $type: "string" } } },
 );
+export type UserProfile = InferSchemaType<typeof UserSchema>;
 
+export const User =  model("UserProfile", UserSchema)

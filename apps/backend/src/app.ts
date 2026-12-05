@@ -24,6 +24,7 @@ import { teamRoutes } from './routes/team.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { extractRawJwt, blocklistKey } from './utils/jwt.js';
 import { organizerAuthRoutes } from './routes/organiser.js';
+import mongoose from 'mongoose';
 
 import type { AuthenticatedUser } from './types/fastify.js';
 import config from './config/index.js';
@@ -42,8 +43,18 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   app.addHook('onRequest', (request, _reply, done) => {
-    app.log.info({ method: request.method, url: request.url }, 'incoming request');
+    const url = request.url.split('?')[0];
+
+    app.log.info(
+      { method: request.method, url },
+      'incoming request',
+    );
+
     done();
+  });
+
+  app.addHook('onClose', async () => {
+    await mongoose.disconnect();
   });
 
   await app.register(cors, {
@@ -81,10 +92,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024 } });
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
 
-if (process.env.NODE_ENV !== 'test') {
-  await app.register(redisPlugin);
-  await app.register(refreshTokenCleanupPlugin);
-}
+// if (process.env.NODE_ENV !== 'test') {
+//   await app.register(redisPlugin);
+//   await app.register(refreshTokenCleanupPlugin);
+// }
 
   // ─── Auth Decorator ───
   // Checks the Redis blocklist before calling jwtVerify so that a logged-out
