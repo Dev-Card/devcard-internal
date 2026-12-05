@@ -43,9 +43,9 @@ async function load() {
     if (!cancelled) {
       setContributors(data);
     }
-  } catch {
+  } catch (err) {
     if (!cancelled) {
-      console.error(error);
+      console.error(err);
       setError('Could not load leaderboard.');
     }
   } finally {

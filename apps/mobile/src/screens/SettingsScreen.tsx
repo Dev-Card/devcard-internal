@@ -1,48 +1,91 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Switch,
-  Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../theme/tokens';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import {
+  ACCENT_OPTIONS,
+  BACKGROUND_OPTIONS,
+  FONT_OPTIONS,
+  LAYOUT,
+  THEME_PRESETS,
+  ThemePreset,
+  resolveFontFamilies,
+  SPACING,
+  BORDER_RADIUS,
+  ICON_SIZE,
+} from '../theme/tokens';
+import {
+  AppText,
+  Button,
+  Icon,
+  IconName,
+  Screen,
+  SectionHeader,
+  Sheet,
+  Surface,
+  TextField,
+} from '../components/ui';
 
 const SETTINGS_KEY = 'devcard.settings';
-const ACCENT_COLORS = ['#2C2C2C', '#EF4444', '#65A30D', '#3B82F6'];
 
 type LocalSettings = {
   discoverableViaBle: boolean;
   inAppConnect: boolean;
-  accentColor: string;
 };
 
 const DEFAULT_SETTINGS: LocalSettings = {
   discoverableViaBle: true,
   inAppConnect: true,
-  accentColor: '#65A30D',
 };
+
+/** Accepts #RGB or #RRGGBB and returns a normalised #RRGGBB, or null. */
+function normaliseHex(input: string): string | null {
+  const raw = input.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(raw)) {
+    return `#${raw.split('').map(c => c + c).join('')}`.toUpperCase();
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(raw)) return `#${raw}`.toUpperCase();
+  return null;
+}
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const { logout } = useAuth();
-  const { colors, isDark, mode, toggleTheme } = useTheme();
+  const {
+    colors,
+    accentColor,
+    backgroundColor,
+    fontId,
+    setAccentColor,
+    setBackgroundColor,
+    setThemePair,
+    setFontId,
+  } = useTheme();
+
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [showFonts, setShowFonts] = useState(false);
+  const [bgInput, setBgInput] = useState(backgroundColor);
+  const [accentInput, setAccentInput] = useState(accentColor);
+  const [bgError, setBgError] = useState<string | null>(null);
+  const [accentError, setAccentError] = useState<string | null>(null);
 
   useEffect(() => {
     AsyncStorage.getItem(SETTINGS_KEY)
       .then(raw => setSettings(raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS))
       .catch(() => setSettings(DEFAULT_SETTINGS));
   }, []);
+
+  useEffect(() => setBgInput(backgroundColor), [backgroundColor]);
+  useEffect(() => setAccentInput(accentColor), [accentColor]);
 
   const updateSettings = async (patch: Partial<LocalSettings>) => {
     const next = { ...settings, ...patch };
@@ -64,196 +107,503 @@ export default function SettingsScreen() {
     ]);
   };
 
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.bgPrimary} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            accessibilityLabel="Go back"
-            accessibilityRole="button"
-            style={[styles.backButton, { backgroundColor: colors.bgSecondary, borderColor: colors.border }]}
-            onPress={() => navigation.goBack()}>
-            <Text style={[styles.backIcon, { color: colors.textSecondary }]}>‹</Text>
-          </TouchableOpacity>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Settings</Text>
-          <View style={styles.headerSpacer} />
-        </View>
+  const applyBackground = async () => {
+    const hex = normaliseHex(bgInput);
+    if (!hex) {
+      setBgError('Use a hex value like #FFFFFF');
+      return;
+    }
+    setBgError(null);
+    await setBackgroundColor(hex);
+  };
 
-        <Section title="ACCOUNT">
-          <SettingRow label="Connected Platforms" onPress={() => navigation.navigate('ConnectPlatforms')} />
+  const applyAccent = async () => {
+    const hex = normaliseHex(accentInput);
+    if (!hex) {
+      setAccentError('Use a hex value like #111111');
+      return;
+    }
+    setAccentError(null);
+    await setAccentColor(hex);
+  };
+
+  const activePreset = THEME_PRESETS.find(
+    preset =>
+      preset.background.toLowerCase() === backgroundColor.toLowerCase() &&
+      preset.accent.toLowerCase() === accentColor.toLowerCase(),
+  );
+
+  const switchColors = {
+    trackColor: { false: colors.border, true: colors.accent },
+    thumbColor: colors.textPrimary,
+    ios_backgroundColor: colors.border,
+  };
+
+  return (
+    <Screen edges={[]}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Section title="Account">
+          <SettingRow
+            icon="account-multiple-outline"
+            label="Connected Platforms"
+            onPress={() => navigation.navigate('ConnectPlatforms')}
+          />
         </Section>
 
-        <Section title="PRIVACY">
+        <Section title="Privacy">
           <SettingRow
+            icon="key-outline"
             label="OAuth Tokens"
             detail="View / Revoke"
             onPress={() => Alert.alert('OAuth Tokens', 'Token management will be available here.')}
           />
           <SettingRow
+            icon="bluetooth"
             label="Discoverable via BLE"
             subtitle="Who can detect your DevCard nearby"
-            right={<Switch value={settings.discoverableViaBle} onValueChange={value => updateSettings({ discoverableViaBle: value })} />}
+            right={
+              <Switch
+                value={settings.discoverableViaBle}
+                onValueChange={value => updateSettings({ discoverableViaBle: value })}
+                {...switchColors}
+              />
+            }
           />
           <SettingRow
+            icon="web"
             label="In-app Connect"
             subtitle="Enable WebView platform connections"
-            right={<Switch value={settings.inAppConnect} onValueChange={value => updateSettings({ inAppConnect: value })} />}
-          />
-        </Section>
-
-        <Section title="APPEARANCE">
-          <SettingRow
-            label="Theme"
-            detail={mode === 'dark' ? 'Dark' : 'Light'}
-            right={<Switch value={!isDark} onValueChange={toggleTheme} />}
-          />
-          <SettingRow
-            label="Accent Color"
             right={
-              <View style={styles.swatches}>
-                {ACCENT_COLORS.map(color => (
-                  <TouchableOpacity
-                    accessibilityLabel={`Use ${color} accent color`}
-                    key={color}
-                    onPress={() => updateSettings({ accentColor: color })}
-                    style={[
-                      styles.swatch,
-                      { backgroundColor: color },
-                      settings.accentColor === color && styles.swatchActive,
-                    ]}
-                  />
-                ))}
-              </View>
+              <Switch
+                value={settings.inAppConnect}
+                onValueChange={value => updateSettings({ inAppConnect: value })}
+                {...switchColors}
+              />
             }
           />
         </Section>
 
-        <Section title="DANGER ZONE">
-          <TouchableOpacity style={styles.deleteButton} onPress={deleteAllData}>
-            <Text style={styles.deleteText}>Delete All My Data</Text>
-          </TouchableOpacity>
+        {/* ---------- Preset themes ---------- */}
+        <Section title="Theme">
+          <View style={styles.presetGrid}>
+            {THEME_PRESETS.map(preset => (
+              <PresetCard
+                key={preset.id}
+                preset={preset}
+                active={activePreset?.id === preset.id}
+                onPress={() => setThemePair(preset.background, preset.accent)}
+              />
+            ))}
+          </View>
+          <AppText variant="caption" tone="muted" style={styles.presetHint}>
+            {activePreset
+              ? `Using ${activePreset.name}.`
+              : 'Using a custom theme.'}
+          </AppText>
         </Section>
 
-        <TouchableOpacity style={styles.signOutButton} onPress={logout}>
-          <Text style={styles.signOutText}>Sign Out</Text>
-        </TouchableOpacity>
+        {/* ---------- Custom theme ---------- */}
+        <Section title="Custom theme">
+          <Surface variant="default" radius="lg" padding="md" style={styles.customCard}>
+            <View
+              style={[
+                styles.preview,
+                { backgroundColor, borderColor: colors.border },
+              ]}>
+              <AppText style={[styles.previewText, { color: colors.textPrimary }]}>
+                Aa
+              </AppText>
+              <View style={styles.previewRight}>
+                <View style={[styles.previewDot, { backgroundColor: accentColor }]} />
+                <View style={[styles.previewPill, { backgroundColor: accentColor }]} />
+              </View>
+            </View>
+
+            <AppText variant="label" tone="secondary" style={styles.groupLabel}>
+              Background
+            </AppText>
+            <View style={styles.swatchRow}>
+              {BACKGROUND_OPTIONS.map(option => (
+                <ColorSwatch
+                  key={option.id}
+                  hex={option.hex}
+                  label={`Use ${option.name} background`}
+                  active={backgroundColor.toLowerCase() === option.hex.toLowerCase()}
+                  borderColor={colors.border}
+                  activeBorder={colors.textPrimary}
+                  onPress={() => setBackgroundColor(option.hex)}
+                />
+              ))}
+            </View>
+            <TextField
+              value={bgInput}
+              onChangeText={setBgInput}
+              onSubmitEditing={applyBackground}
+              placeholder="#FFFFFF"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              monospace
+              maxLength={7}
+              error={bgError}
+              returnKeyType="done"
+            />
+            <Button
+              label="Apply background"
+              variant="secondary"
+              onPress={applyBackground}
+              style={styles.applyBtn}
+            />
+
+            <AppText variant="label" tone="secondary" style={[styles.groupLabel, styles.groupLabelSpaced]}>
+              Accent
+            </AppText>
+            <View style={styles.swatchRow}>
+              {ACCENT_OPTIONS.map(option => (
+                <ColorSwatch
+                  key={option.id}
+                  hex={option.hex}
+                  label={`Use ${option.name} accent`}
+                  active={accentColor.toLowerCase() === option.hex.toLowerCase()}
+                  borderColor={colors.border}
+                  activeBorder={colors.textPrimary}
+                  onPress={() => setAccentColor(option.hex)}
+                />
+              ))}
+            </View>
+            <TextField
+              value={accentInput}
+              onChangeText={setAccentInput}
+              onSubmitEditing={applyAccent}
+              placeholder="#111111"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              monospace
+              maxLength={7}
+              error={accentError}
+              returnKeyType="done"
+            />
+            <Button
+              label="Apply accent"
+              variant="secondary"
+              onPress={applyAccent}
+              style={styles.applyBtn}
+            />
+          </Surface>
+        </Section>
+
+        {/* ---------- Type ---------- */}
+        <Section title="Text">
+          <SettingRow
+            icon="format-font"
+            label="Font"
+            detail={FONT_OPTIONS.find(f => f.id === fontId)?.name ?? 'Medium'}
+            onPress={() => setShowFonts(true)}
+          />
+        </Section>
+
+        <Section title="Danger Zone">
+          <Button
+            label="Delete All My Data"
+            variant="destructive"
+            icon="trash-can-outline"
+            onPress={deleteAllData}
+          />
+        </Section>
+
+        <Button
+          label="Sign Out"
+          variant="secondary"
+          icon="logout-variant"
+          onPress={logout}
+          style={styles.signOut}
+        />
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>Self-hosting: devcard.dev/self-host</Text>
-          <Text style={styles.footerText}>Docker Compose - Apache 2.0 - community-owned</Text>
+          <AppText variant="caption" tone="muted" align="center">
+            Self-hosting: devcard.dev/self-host
+          </AppText>
+          <AppText variant="caption" tone="muted" align="center">
+            Docker Compose - Apache 2.0 - community-owned
+          </AppText>
         </View>
       </ScrollView>
 
-    </SafeAreaView>
+      {/* ---------- Font picker ---------- */}
+      <Sheet
+        visible={showFonts}
+        onClose={() => setShowFonts(false)}
+        eyebrow="Appearance"
+        title="Choose a font"
+        scrollable>
+        {FONT_OPTIONS.map(option => {
+          const active = option.id === fontId;
+          return (
+            <Pressable
+              key={option.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`Use ${option.name}`}
+              onPress={() => {
+                setFontId(option.id);
+                setShowFonts(false);
+              }}
+              style={[
+                styles.fontRow,
+                {
+                  borderColor: active ? colors.accentBorder : colors.border,
+                  backgroundColor: active ? colors.accentSoft : colors.bgCard,
+                },
+              ]}>
+              <View style={styles.fontRowText}>
+                <AppText variant="title" style={{ fontFamily: resolveFontFamilies(option.id).sans }}>
+                  {option.name}
+                </AppText>
+                <AppText
+                  variant="caption"
+                  tone="muted"
+                  style={{ fontFamily: resolveFontFamilies(option.id).sans }}>
+                  The quick brown fox
+                </AppText>
+              </View>
+              {active ? <Icon name="check" size={18} color={colors.accent} /> : null}
+            </Pressable>
+          );
+        })}
+      </Sheet>
+    </Screen>
+  );
+}
+
+function PresetCard({
+  preset,
+  active,
+  onPress,
+}: {
+  preset: ThemePreset;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={`Use ${preset.name} theme`}
+      onPress={onPress}
+      style={[
+        styles.presetCard,
+        {
+          borderColor: active ? colors.textPrimary : colors.border,
+        },
+        active && styles.presetCardActive,
+      ]}>
+      <View style={[styles.presetPreview, { backgroundColor: preset.background }]}>
+        <View style={[styles.presetDot, { backgroundColor: preset.accent }]} />
+        <View style={[styles.presetLine, { backgroundColor: preset.accent }]} />
+        <View style={[styles.presetLine, styles.presetLineShort, styles.presetLineFaint, { backgroundColor: preset.accent }]} />
+      </View>
+      <View style={styles.presetMeta}>
+        <AppText variant="caption" numberOfLines={1}>
+          {preset.name}
+        </AppText>
+        {active ? <Icon name="check" size={14} color={colors.accent} /> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function ColorSwatch({
+  hex,
+  label,
+  active,
+  borderColor,
+  activeBorder,
+  onPress,
+}: {
+  hex: string;
+  label: string;
+  active: boolean;
+  borderColor: string;
+  activeBorder: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[
+        styles.swatch,
+        { backgroundColor: hex, borderColor: active ? activeBorder : borderColor },
+        active && styles.swatchActive,
+      ]}
+    />
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <SectionHeader title={title} />
       {children}
     </View>
   );
 }
 
 function SettingRow({
+  icon,
   label,
   detail,
   subtitle,
   right,
   onPress,
 }: {
+  icon: IconName;
   label: string;
   detail?: string;
   subtitle?: string;
   right?: React.ReactNode;
   onPress?: () => void;
 }) {
-  const content = (
-    <>
-      <View style={styles.rowText}>
-        <Text style={styles.rowLabel}>{label}<Text style={styles.rowDetail}>{detail ? ` ${detail}` : ''}</Text></Text>
-        {!!subtitle && <Text style={styles.rowSubtitle}>{subtitle}</Text>}
-      </View>
-      {right || (onPress && <Icon name="chevron-right" size={20} color={COLORS.textMuted} />)}
-    </>
-  );
+  const { colors } = useTheme();
 
-  return onPress ? (
-    <TouchableOpacity style={styles.row} onPress={onPress}>{content}</TouchableOpacity>
-  ) : (
-    <View style={styles.row}>{content}</View>
+  return (
+    <Surface variant="default" radius="lg" padding="md" onPress={onPress} style={styles.row}>
+      <View style={[styles.rowIcon, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
+        <Icon name={icon} size={ICON_SIZE.sm} color={colors.textSecondary} />
+      </View>
+
+      <View style={styles.rowText}>
+        <AppText variant="title">{label}</AppText>
+        {subtitle ? (
+          <AppText variant="caption" tone="muted" style={styles.rowSubtitle}>
+            {subtitle}
+          </AppText>
+        ) : null}
+      </View>
+
+      {detail ? (
+        <AppText variant="caption" tone="secondary" style={styles.rowDetail}>
+          {detail}
+        </AppText>
+      ) : null}
+
+      {right ?? (onPress ? <Icon name="chevron-right" size={ICON_SIZE.md} color={colors.textMuted} /> : null)}
+    </Surface>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bgPrimary },
-  content: { padding: SPACING.lg, paddingBottom: SPACING.xxl },
-  headerRow: {
+  content: {
+    paddingHorizontal: LAYOUT.screenPadding,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.xxl,
+  },
+  section: { marginBottom: SPACING.lg },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: SPACING.lg,
+    marginBottom: LAYOUT.cardGap,
+    minHeight: 62,
   },
-  backButton: {
+  rowIcon: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  rowText: { flex: 1, marginLeft: SPACING.md, marginRight: SPACING.sm },
+  rowSubtitle: { marginTop: 2 },
+  rowDetail: { marginRight: SPACING.sm },
+  presetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  presetCard: {
+    width: '48.5%',
+    borderRadius: LAYOUT.cardRadius,
+    marginBottom: LAYOUT.cardGap,
+    padding: SPACING.sm,
     borderWidth: 1,
   },
-  backIcon: {
-    fontSize: 30,
-    lineHeight: 34,
-    marginTop: -2,
+  presetCardActive: {
+    borderWidth: 2,
   },
-  headerSpacer: { width: 38, height: 38 },
-  title: { color: COLORS.textPrimary, fontSize: FONT_SIZE.xl, fontWeight: '800', textAlign: 'center' },
-  section: { marginBottom: SPACING.md },
-  sectionTitle: { color: COLORS.textMuted, fontSize: FONT_SIZE.xs, fontWeight: '700', marginBottom: SPACING.xs },
-  row: {
-    minHeight: 58,
+  presetPreview: {
+    height: 64,
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.sm,
+    justifyContent: 'center',
+  },
+  presetDot: {
+    width: 14,
+    height: 14,
+    borderRadius: BORDER_RADIUS.full,
+    marginBottom: SPACING.xs,
+  },
+  presetLine: {
+    height: 4,
+    borderRadius: 2,
+    width: '62%',
+  },
+  presetLineShort: {
+    width: '38%',
+    marginTop: SPACING.xxs * 2,
+  },
+  presetLineFaint: {
+    opacity: 0.4,
+  },
+  presetMeta: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.bgSecondary,
+    marginTop: SPACING.sm,
+    gap: SPACING.xs,
+  },
+  presetHint: { marginTop: SPACING.xs },
+  customCard: { gap: SPACING.xs },
+  preview: {
+    height: 72,
+    borderRadius: BORDER_RADIUS.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: BORDER_RADIUS.sm,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  previewText: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5 },
+  previewRight: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  previewDot: { width: 18, height: 18, borderRadius: BORDER_RADIUS.full },
+  previewPill: { width: 64, height: 26, borderRadius: BORDER_RADIUS.sm },
+  groupLabel: { marginBottom: SPACING.sm },
+  groupLabelSpaced: { marginTop: SPACING.lg },
+  swatchRow: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: SPACING.sm },
+  swatch: {
+    width: 32,
+    height: 32,
+    borderRadius: BORDER_RADIUS.full,
+    borderWidth: 1.5,
+    marginRight: SPACING.sm,
+    marginBottom: SPACING.sm,
+  },
+  swatchActive: { borderWidth: 3 },
+  applyBtn: { marginTop: SPACING.xs },
+  fontRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: BORDER_RADIUS.md,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    marginBottom: SPACING.xs,
+    paddingVertical: SPACING.md,
+    marginBottom: SPACING.sm,
   },
-  rowText: { flex: 1 },
-  rowLabel: { color: COLORS.textPrimary, fontSize: FONT_SIZE.sm },
-  rowDetail: { color: COLORS.textMuted, fontSize: FONT_SIZE.xs },
-  rowSubtitle: { color: COLORS.textMuted, fontSize: FONT_SIZE.xs, marginTop: 2 },
-  swatches: { flexDirection: 'row', gap: 5 },
-  swatch: { width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: COLORS.transparent },
-  swatchActive: { borderColor: COLORS.white },
-  deleteButton: {
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: BORDER_RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.error,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-  },
-  deleteText: { color: COLORS.error, fontSize: FONT_SIZE.sm },
-  signOutButton: {
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: BORDER_RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgSecondary,
-  },
-  signOutText: { color: COLORS.textSecondary, fontSize: FONT_SIZE.sm },
-  footer: { alignItems: 'center', marginTop: SPACING.md },
-  footerText: { color: COLORS.textMuted, fontSize: FONT_SIZE.xs },
+  fontRowText: { flex: 1 },
+  signOut: { marginTop: SPACING.xs },
+  footer: { alignItems: 'center', marginTop: SPACING.lg, gap: SPACING.xxs },
 });

@@ -1,6 +1,6 @@
 import { handleDbError, isGitHubTokenError, isGoogleTokenError } from '../utils/error.util.js';
 import { extractRawJwt, blocklistKey, signAccessToken  } from '../utils/jwt.js';
-import { buildOAuthState, getMobileRedirectUri } from '../utils/oauth.js';
+import { buildOAuthState, getMobileRedirectUri, isOutOfBandState } from '../utils/oauth.js';
 import { generateRefreshToken, hashIp, hashRefreshToken } from '../utils/refreshToken.js';
 import { oAuthCallbackSchema, oAuthStartSchema } from '../validations/auth.validation.js';
 
@@ -80,7 +80,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       maxAge: 10 * 60,
     });
 
-    if (state.startsWith('mobile_') && app.hasDecorator('redis')) {
+    if (isOutOfBandState(state) && app.hasDecorator('redis')) {
       await app.redis.set(`oauth_state:${state}`, '1', 'EX', 10 * 60);
     }
 
@@ -99,20 +99,35 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   // GitHub OAuth callback
   app.get('/github/callback', async (request: FastifyRequest<{ Querystring: OAuthCallbackQuery }>, reply: FastifyReply) => {
     const storedState = request.cookies?.oauth_state;
+    const rawState = request.query.state as string | undefined;
+
+    // For mobile flows the callback must always return INTO the app — never a
+    // dead-end JSON page in the system browser — so the user sees a real error.
+    const mobileReturn = getMobileRedirectUri(rawState);
+    const fail = (message: string, status = 400) => {
+      if (mobileReturn) {
+        // HTTP header values must be ASCII, otherwise Node throws
+        // ERR_INVALID_CHAR when building the Location header.
+        const safe = message.replace(/[^\x20-\x7E]/g, '');
+        return reply.redirect(`${mobileReturn}?error=${encodeURIComponent(safe)}`);
+      }
+      return reply.status(status).send({ error: message });
+    };
+
     const parsed = oAuthCallbackSchema.safeParse(request.query);
     if (!parsed.success) {
       reply.clearCookie('oauth_state', { path: '/' });
-      return reply.status(400).send({ error: 'Invalid callback parameters' });
+      return fail('Invalid callback parameters');
     }
     const { code, state } = parsed.data;
 
-    const redisState = state.startsWith('mobile_') && app.hasDecorator('redis')
+    const redisState = isOutOfBandState(state) && app.hasDecorator('redis')
       ? await app.redis.getdel(`oauth_state:${state}`)
       : null;
 
     if ((!storedState || state !== storedState) && !redisState) {
       reply.clearCookie('oauth_state', { path: '/' });
-      return reply.status(400).send({ error: 'Invalid or missing OAuth state — possible CSRF attack' });
+      return fail('Invalid or missing OAuth state — possible CSRF attack');
     }
     reply.clearCookie('oauth_state', { path: '/' });
 
@@ -138,12 +153,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         'GitHub token exchange failed',
       );
 
-      return reply.status(400).send({
-        error: 'Failed to authenticate with GitHub',
-      });
+      return fail('GitHub rejected the sign-in request. Check the GitHub OAuth app configuration.');
     }
       const userRes = await fetch(GITHUB_USER_URL, { headers: { Authorization: `Bearer ${tokenData.access_token}` } });
-      const githubUser = (await userRes.json()) as GitHubUserResponse;;
+      const githubUser = (await userRes.json()) as GitHubUserResponse;
 
       let email = githubUser.email;
       if (!email) {
@@ -159,9 +172,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
 
       if (!email) {
-        return reply.status(400).send({
-          error: 'No email returned by GitHub',
-        });
+        return fail('GitHub did not return a verified email for your account.');
       }
 
       const baseUsername = email.split('@')[0].replace(/[^a-zA-Z0-9_-]/g, '');
@@ -187,8 +198,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           },
           data: {
             email,
-            displayName: githubUser.name || baseUsername,
-            avatarUrl: githubUser.avatar_url,
+            // Deliberately not syncing displayName/avatarUrl here: re-login must
+            // not clobber profile details the user edited themselves. Both are
+            // seeded from the provider only when the account is first created.
             lastSignInAt: new Date(),
             isActive: true
           },
@@ -283,16 +295,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         }
       })
 
-      if (request.query.state?.startsWith('mobile_')) {
+      // App and website both finish out-of-band: mint a one-time code and let the
+      // client swap it for tokens, so no cross-site cookie is required.
+      if (isOutOfBandState(request.query.state)) {
+        const isWeb = request.query.state?.startsWith('web_');
         const exchangeCode = crypto.randomUUID();
         await app.redis.set(
           `mobile_exchange:${exchangeCode}`,
           JSON.stringify({ accessToken, refreshToken }),
           'EX', 60
         );
-        const mobileRedirect = getMobileRedirectUri(request.query.state) 
-          || process.env.MOBILE_REDIRECT_URI;
-        return reply.redirect(`${mobileRedirect}?code=${exchangeCode}`);
+        const target = isWeb
+          ? `${process.env.PUBLIC_APP_URL}/auth/callback`
+          : (getMobileRedirectUri(request.query.state) || process.env.MOBILE_REDIRECT_URI);
+        return reply.redirect(`${target}?code=${exchangeCode}`);
       }
 
       reply.setCookie('access_Token', accessToken,{
@@ -313,8 +329,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       );
       return reply.redirect(`${process.env.PUBLIC_APP_URL}/dashboard`);
     } catch (error) {
-      app.log.error(error , 'GitHub auth error');
-      return reply.status(500).send({ error: 'Authentication failed' });
+      app.log.error({ error }, 'GitHub auth error');
+      return fail('Authentication failed on the server. Please try again.', 500);
     }
   });
 
@@ -341,7 +357,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       maxAge: 10 * 60,
     });
 
-    if (state.startsWith('mobile_') && app.hasDecorator('redis')) {
+    if (isOutOfBandState(state) && app.hasDecorator('redis')) {
       await app.redis.set(`oauth_state:${state}`, '1', 'EX', 10 * 60);
     }
     const params = new URLSearchParams({
@@ -361,20 +377,31 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   // Google callback
   app.get('/google/callback', async (request: FastifyRequest<{ Querystring: OAuthCallbackQuery }>, reply: FastifyReply) => {
     const storedState = request.cookies?.oauth_state;
+    const rawState = request.query.state as string | undefined;
+
+    const mobileReturn = getMobileRedirectUri(rawState);
+    const fail = (message: string, status = 400) => {
+      if (mobileReturn) {
+        const safe = message.replace(/[^\x20-\x7E]/g, '');
+        return reply.redirect(`${mobileReturn}?error=${encodeURIComponent(safe)}`);
+      }
+      return reply.status(status).send({ error: message });
+    };
+
     const parsed = oAuthCallbackSchema.safeParse(request.query);
     if (!parsed.success) {
       reply.clearCookie('oauth_state', { path: '/' });
-      return reply.status(400).send({ error: 'Invalid callback parameters' });
+      return fail('Invalid callback parameters');
     }
     const { code, state } = parsed.data;
 
-    const redisState = state.startsWith('mobile_') && app.hasDecorator('redis')
+    const redisState = isOutOfBandState(state) && app.hasDecorator('redis')
       ? await app.redis.getdel(`oauth_state:${state}`)
       : null;
 
     if ((!storedState || state !== storedState) && !redisState) {
       reply.clearCookie('oauth_state', { path: '/' });
-      return reply.status(400).send({ error: 'Invalid or missing OAuth state — possible CSRF attack' });
+      return fail('Invalid or missing OAuth state — possible CSRF attack');
     }
     reply.clearCookie('oauth_state', { path: '/' });
 
@@ -423,8 +450,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           },
           data: {
             email: googleUser.email,
-            displayName: googleUser.name || baseUsername,
-            avatarUrl: googleUser.picture,
+            // Deliberately not syncing displayName/avatarUrl here: re-login must
+            // not clobber profile details the user edited themselves. Both are
+            // seeded from the provider only when the account is first created.
             lastSignInAt: new Date(),
             isActive: true
           },
@@ -519,16 +547,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         }
       })
 
-      if (request.query.state?.startsWith('mobile_')) {
+      // App and website both finish out-of-band: mint a one-time code and let the
+      // client swap it for tokens, so no cross-site cookie is required.
+      if (isOutOfBandState(request.query.state)) {
+        const isWeb = request.query.state?.startsWith('web_');
         const exchangeCode = crypto.randomUUID();
         await app.redis.set(
           `mobile_exchange:${exchangeCode}`,
           JSON.stringify({ accessToken, refreshToken }),
           'EX', 60
         );
-        const mobileRedirect = getMobileRedirectUri(request.query.state) 
-          || process.env.MOBILE_REDIRECT_URI;
-        return reply.redirect(`${mobileRedirect}?code=${exchangeCode}`);
+        const target = isWeb
+          ? `${process.env.PUBLIC_APP_URL}/auth/callback`
+          : (getMobileRedirectUri(request.query.state) || process.env.MOBILE_REDIRECT_URI);
+        return reply.redirect(`${target}?code=${exchangeCode}`);
       }
 
       reply.setCookie('access_Token', accessToken,{
@@ -555,9 +587,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
       return reply.redirect(`${process.env.PUBLIC_APP_URL}/dashboard`);
     } catch (error) {
-      handleDbError(error, request, reply)
+      // Single reply path: handleDbError() already sends, so calling it and then
+      // sending again would raise FST_ERR_REP_ALREADY_SENT. Return the failure
+      // to the app instead (mirrors the GitHub callback).
       app.log.error({ error }, 'Google auth error');
-      return reply.status(500).send({ error: 'Authentication failed' });
+      return fail('Authentication failed on the server. Please try again.', 500);
     }
   });
 
@@ -692,6 +726,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         pronouns: true,
         role: true,
         company: true,
+        authRole: true,
         avatarUrl: true,
         accentColor: true,
         createdAt: true,

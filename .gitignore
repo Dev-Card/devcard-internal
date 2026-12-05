@@ -48,3 +48,6 @@ yarn-debug.log*
 pnpm-debug.log*
 .cache/
 tmp/
+
+# local screenshot scratch
+.tmp-shots/

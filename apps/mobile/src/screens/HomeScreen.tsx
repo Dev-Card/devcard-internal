@@ -1,42 +1,90 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, RefreshControl } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../theme/tokens';
-import { useAuth } from '../context/AuthContext';
+import React, { useCallback, useState } from 'react';
+import { View, StyleSheet, ScrollView, RefreshControl, Pressable, TouchableOpacity, Share } from 'react-native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { get } from '../services/api';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/MainTabs';
 import { PLATFORMS } from '@devcard/shared';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  AppText,
+  Avatar,
+  Button,
+  EmptyState,
+  Icon,
+  Pill,
+  SectionHeader,
+  Screen,
+  Sheet,
+  Skeleton,
+  Surface,
+} from '../components/ui';
+import { CardVisual, CardPreset } from '../components/CardVisual';
+import { useContacts } from '../hooks/useContacts';
+import { SPACING, BORDER_RADIUS, LAYOUT, CARD_SIZE } from '../theme/tokens';
+import { APP_URL } from '../config';
 
-type Props = {
-  navigation: NativeStackNavigationProp<RootStackParamList>;
-};
+const CARD_PRESETS_KEY = 'devcard.cardPresets';
 
-export default function HomeScreen({ navigation }: Props) {
-  const { token } = useAuth();
-  const { colors, isDark } = useTheme();
-  const themed = React.useMemo(() => createThemedStyles(colors), [colors]);
+interface PlatformLink {
+  id: string;
+  platform: string;
+  username: string;
+  url: string;
+}
+
+interface Card {
+  id: string;
+  title: string;
+  isDefault: boolean;
+  links: PlatformLink[];
+}
+
+export default function HomeScreen() {
+  const { token, user } = useAuth();
+  const { colors } = useTheme();
+  const navigation = useNavigation<any>();
+  const { contacts, refetch: refetchContacts } = useContacts();
+
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [cards, setCards] = useState<any[]>([]);
+  const [cards, setCards] = useState<Card[]>([]);
+  const [links, setLinks] = useState<PlatformLink[]>([]);
+  const [presets, setPresets] = useState<Record<string, CardPreset>>({});
+  const [showContacts, setShowContacts] = useState(false);
+
+  // useContacts already sorts by most recently saved first.
+  const recentContacts = contacts.slice(0, 5);
 
   const fetchData = useCallback(async () => {
-    setLoading(true);
     try {
-      const [cardsData] = await Promise.all([
+      const [cardsData, profileData, rawPresets] = await Promise.all([
         get<any[]>('/api/cards', token).catch(() => []),
         get<any>('/api/profiles/me', token).catch(() => null),
+        AsyncStorage.getItem(CARD_PRESETS_KEY).catch(() => null),
       ]);
-      setCards(cardsData || []);
+      setCards(
+        (cardsData || []).map(c => ({
+          id: c.id,
+          title: c.title,
+          isDefault: c.isDefault,
+          links: c.links ?? c.cardLinks?.map((cl: any) => cl.link) ?? [],
+        })),
+      );
+      setLinks(profileData?.platformLinks || []);
+      setPresets(rawPresets ? JSON.parse(rawPresets) : {});
     } finally {
       setLoading(false);
     }
   }, [token]);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchData();
+      // Keep the scanned-cards shortcut current after a scan.
+      refetchContacts();
+    }, [fetchData, refetchContacts]),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -44,187 +92,245 @@ export default function HomeScreen({ navigation }: Props) {
     setRefreshing(false);
   };
 
-  const defaultCard = cards.find((card) => card.isDefault) || cards[0] || null;
+  const defaultCard = cards.find(c => c.isDefault) || cards[0] || null;
 
-  const defaultCardLinkSummary = defaultCard?.links?.slice(0, 4).map((link: any) => PLATFORMS[link.platform]?.name || link.platform).join(' · ') || '';
+  const shareDefault = async () => {
+    if (!defaultCard) return;
+    try {
+      await Share.share({ message: `Open my DevCard: ${APP_URL}/devcard/${defaultCard.id}` });
+    } catch {
+      // cancelled
+    }
+  };
 
   if (loading) {
     return (
-      <SafeAreaView style={themed.container}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.bgPrimary} />
-        <View style={themed.loadingRoot} />
-      </SafeAreaView>
+      <Screen>
+        <View style={styles.pad}>
+          <Skeleton width={120} height={14} />
+          <Skeleton width="70%" height={34} borderRadius={10} style={styles.skelMt} />
+          <Skeleton width="100%" height={200} borderRadius={BORDER_RADIUS.xl} style={styles.skelMtLg} />
+        </View>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={themed.container}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.bgPrimary} />
-
+    <Screen>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-          />
-        }>
-        <Text style={themed.pageTitle}>Dashboard</Text>
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}>
+        {/* ── Header: identity + scanned-cards shortcut ── */}
+        <View style={styles.identity}>
+          <View style={styles.identityText}>
+            <AppText variant="eyebrow" tone="muted">
+              WELCOME BACK
+            </AppText>
+            <AppText variant="h2" numberOfLines={1}>
+              {user?.displayName || user?.username || 'Developer'}
+            </AppText>
+            <AppText variant="mono" tone="secondary" numberOfLines={1}>
+              @{user?.username || 'you'}
+              {user?.role ? ` · ${user.role}` : ''}
+              {user?.company ? ` · ${user.company}` : ''}
+            </AppText>
+          </View>
+
+          <TouchableOpacity
+            onPress={() => setShowContacts(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Recently scanned cards"
+            style={[styles.contactsBtn, { borderColor: colors.border, backgroundColor: colors.bgSecondary }]}>
+            <Icon name="account-multiple-outline" size={20} color={colors.textSecondary} />
+            {contacts.length > 0 ? (
+              <View style={[styles.contactsBadge, { backgroundColor: colors.accent }]}>
+                <AppText variant="eyebrow" color={colors.textInverse} style={styles.contactsBadgeText}>
+                  {contacts.length > 9 ? '9+' : contacts.length}
+                </AppText>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        </View>
+
+        {/* ── Primary card ── */}
+        <SectionHeader title="Primary card" action={{ label: 'Manage', icon: 'chevron-right', onPress: () => navigation.navigate('Cards') }} />
 
         {defaultCard ? (
-          <View style={themed.defaultCardWrap}>
-            <TouchableOpacity
-              style={themed.defaultCard}
-              activeOpacity={0.9}
-              onPress={() => (navigation as any).navigate('Cards')}>
-              <View style={styles.cardTopRow}>
-                <Text style={themed.cardEyebrow}>DEFAULT CARD</Text>
-                <Text style={themed.defaultBadge}>Active</Text>
-              </View>
-              <Text style={themed.cardTitle}>{defaultCard.title}</Text>
-              <Text style={themed.cardSubtitle}>{defaultCardLinkSummary || 'No platform links yet'}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={themed.homeActionBtn} onPress={() => (navigation as any).navigate('Cards')}>
-              <Text style={themed.homeActionText}>Manage Cards</Text>
-            </TouchableOpacity>
-          </View>
+          <>
+            <Pressable onPress={() => navigation.navigate('Cards')} accessibilityRole="button" accessibilityLabel={`Open ${defaultCard.title}`}>
+              <CardVisual
+                title={defaultCard.title}
+                links={defaultCard.links}
+                isDefault={defaultCard.isDefault}
+                preset={presets[defaultCard.id] ?? 'signal'}
+                owner={user?.username}
+                height={CARD_SIZE.hero}
+              />
+            </Pressable>
+            <View style={styles.heroActions}>
+              <Button label="Share card" icon="share-variant-outline" onPress={shareDefault} style={styles.heroBtn} />
+              <Button
+                label="View as others"
+                icon="eye-outline"
+                variant="secondary"
+                onPress={() =>
+                  user?.username
+                    ? navigation.navigate('DevCardView', { username: user.username })
+                    : navigation.navigate('Cards')
+                }
+                style={styles.heroBtn}
+              />
+            </View>
+          </>
         ) : (
-          <TouchableOpacity
-            style={themed.emptyCardCta}
-            activeOpacity={0.9}
-            onPress={() => (navigation as any).navigate('Cards')}>
-              <View style={themed.cardSilhouette}>
-                <View style={themed.cardChip} />
-                <View style={themed.cardLine} />
-              <View style={[themed.cardLine, styles.cardLineShort]} />
-              </View>
-            <Text style={themed.emptyTitle}>No cards yet</Text>
-            <Text style={themed.emptySubtitle}>Tap to create your first DevCard</Text>
-          </TouchableOpacity>
+          <Surface variant="outline" radius="xl" padding="lg" style={{ borderColor: colors.border }}>
+            <EmptyState
+              icon="card-account-details-outline"
+              title="No card yet"
+              description="Build your first card to start sharing a single link for everything you do."
+              actionLabel="Create a card"
+              onAction={() => navigation.navigate('Cards')}
+            />
+          </Surface>
+        )}
+
+        {/* ── Platform coverage ── */}
+        <SectionHeader
+          title={`Platforms · ${links.length}`}
+          style={styles.sectionSpacing}
+          action={{ label: 'Edit', icon: 'pencil-outline', onPress: () => navigation.navigate('Links') }}
+        />
+        {links.length === 0 ? (
+          <Pressable onPress={() => navigation.navigate('Links')} accessibilityRole="button">
+            <Surface variant="outline" radius="lg" padding="md" style={[styles.addLinks, { borderColor: colors.border }]}>
+              <Icon name="plus" size={18} color={colors.accent} />
+              <AppText variant="label" tone="secondary" style={styles.addLinksText}>
+                Add your first platform link
+              </AppText>
+            </Surface>
+          </Pressable>
+        ) : (
+          <View style={styles.pillWrap}>
+            {links.map(l => (
+              <Pill
+                key={l.id}
+                label={PLATFORMS[l.platform]?.name || l.platform}
+                tone="neutral"
+                icon={undefined}
+                style={styles.pill}
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+
+      {/* ── Recently scanned cards ── */}
+      <Sheet
+        visible={showContacts}
+        onClose={() => setShowContacts(false)}
+        eyebrow={`RECENT · ${contacts.length}`}
+        title="Scanned cards"
+        scrollable
+        footer={
+          contacts.length > 5 ? (
+            <Button
+              label="View all scanned cards"
+              variant="tertiary"
+              icon="account-multiple-outline"
+              onPress={() => {
+                setShowContacts(false);
+                navigation.navigate('Contacts');
+              }}
+            />
+          ) : null
+        }>
+        {recentContacts.length === 0 ? (
+          <EmptyState
+            icon="account-multiple-outline"
+            title="No scanned cards yet"
+            description="Cards you scan with the Scan tab are saved here."
+          />
+        ) : (
+          recentContacts.map(contact => (
+            <Pressable
+              key={contact.username}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${contact.displayName}`}
+              onPress={() => {
+                setShowContacts(false);
+                navigation.navigate('DevCardView', { username: contact.username });
+              }}
+              style={({ pressed }) => [
+                styles.contactRow,
+                { borderColor: colors.border, backgroundColor: colors.bgCard, opacity: pressed ? 0.85 : 1 },
+              ]}>
+              <Avatar uri={contact.avatarUrl} name={contact.displayName} size={44} />
+              <View style={styles.contactBody}>
+                <AppText variant="title" numberOfLines={1}>
+                  {contact.displayName}
+                </AppText>
+                <AppText variant="mono" tone="secondary" numberOfLines={1}>
+                  @{contact.username}
+                </AppText>
+              </View>
+              <Icon name="chevron-right" size={20} color={colors.textMuted} />
+            </Pressable>
+          ))
+        )}
+      </Sheet>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContent: { padding: SPACING.lg, paddingBottom: SPACING.xxl },
-  cardTopRow: {
+  container: { flex: 1 },
+  scroll: { paddingHorizontal: LAYOUT.screenPadding, paddingBottom: SPACING.xxxl },
+  pad: { padding: SPACING.lg },
+  skelMt: { marginTop: SPACING.md },
+  skelMtLg: { marginTop: SPACING.lg },
+  identity: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.lg,
+  },
+  identityText: { flex: 1, marginRight: SPACING.md },
+  contactsBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactsBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactsBadgeText: { fontSize: 9, lineHeight: 12 },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
     marginBottom: SPACING.sm,
   },
-  cardLineShort: { width: '55%' },
+  contactBody: { flex: 1, marginLeft: SPACING.md },
+  heroActions: { flexDirection: 'row', marginTop: SPACING.md },
+  heroBtn: { flex: 1, marginHorizontal: SPACING.xs },
+  sectionSpacing: { marginTop: SPACING.xl },
+  addLinks: { flexDirection: 'row', alignItems: 'center' },
+  addLinksText: { marginLeft: SPACING.sm },
+  pillWrap: { flexDirection: 'row', flexWrap: 'wrap' },
+  pill: { marginRight: SPACING.sm, marginBottom: SPACING.sm },
 });
 
-function createThemedStyles(colors: typeof COLORS) {
-  return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.bgPrimary },
-    loadingRoot: {
-      flex: 1,
-      padding: SPACING.lg,
-      backgroundColor: colors.bgPrimary,
-    },
-    pageTitle: {
-      color: colors.textPrimary,
-      fontSize: FONT_SIZE.xxl,
-      fontWeight: '800',
-      marginBottom: SPACING.lg,
-    },
-    emptyCardCta: {
-      minHeight: 360,
-      borderRadius: BORDER_RADIUS.xl,
-      borderWidth: 1,
-      borderStyle: 'dashed',
-      borderColor: colors.border,
-      backgroundColor: colors.bgCard,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: SPACING.lg,
-    },
-    cardSilhouette: {
-      width: 230,
-      height: 150,
-      borderRadius: 22,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bgSecondary,
-      padding: SPACING.md,
-      justifyContent: 'center',
-      marginBottom: SPACING.lg,
-    },
-    cardChip: {
-      width: 42,
-      height: 26,
-      borderRadius: 8,
-      backgroundColor: colors.bgElevated,
-      marginBottom: SPACING.md,
-    },
-    cardLine: {
-      height: 14,
-      width: '80%',
-      borderRadius: 999,
-      backgroundColor: colors.border,
-      marginBottom: SPACING.sm,
-    },
-    emptyTitle: {
-      color: colors.textPrimary,
-      fontSize: FONT_SIZE.xl,
-      fontWeight: '800',
-      marginBottom: SPACING.xs,
-    },
-    emptySubtitle: {
-      color: colors.textMuted,
-      fontSize: FONT_SIZE.md,
-    },
-    defaultCardWrap: {
-      gap: SPACING.md,
-    },
-    defaultCard: {
-      minHeight: 320,
-      borderRadius: BORDER_RADIUS.xl,
-      borderWidth: 1,
-      borderColor: colors.primary,
-      backgroundColor: colors.bgCard,
-      padding: SPACING.lg,
-    },
-    cardEyebrow: {
-      color: colors.primaryLight,
-      fontSize: FONT_SIZE.xs,
-      fontWeight: '800',
-      letterSpacing: 0.8,
-    },
-    cardTitle: {
-      color: colors.textPrimary,
-      fontSize: 30,
-      fontWeight: '800',
-      marginBottom: SPACING.xs,
-    },
-    cardSubtitle: {
-      color: colors.textSecondary,
-      fontSize: FONT_SIZE.md,
-      lineHeight: 22,
-    },
-    defaultBadge: {
-      color: colors.textSecondary,
-      fontSize: FONT_SIZE.xs,
-      fontWeight: '700',
-    },
-    homeActionBtn: {
-      backgroundColor: colors.bgCard,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: BORDER_RADIUS.md,
-      paddingVertical: SPACING.md,
-      alignItems: 'center',
-    },
-    homeActionText: {
-      color: colors.textPrimary,
-      fontSize: FONT_SIZE.md,
-      fontWeight: '700',
-    },
-  });
-}

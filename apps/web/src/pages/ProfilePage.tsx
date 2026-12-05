@@ -3,7 +3,10 @@ import { useParams, Link } from 'react-router-dom';
 import { PLATFORMS, getProfileUrl } from '../shared';
 import type { PublicProfile } from '../shared';
 import { apiFetch } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import ThemeCustomizer from '../components/ThemeCustomizer';
 import './ProfilePage.css';
+import './EventSubmit.css';
 
 const platformColors: Record<string, string> = {
   github: '#181717', linkedin: '#0A66C2', twitter: '#000000',
@@ -15,12 +18,20 @@ const platformColors: Record<string, string> = {
 
 export default function ProfilePage() {
   const { username } = useParams<{ username: string }>();
+  const { user } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
   const [copyMessage, setCopyMessage] = useState('');
   const [copyStatus, setCopyStatus] = useState<'success' | 'error'>('success');
+  // Owner-only editing.
+  const [editing, setEditing] = useState<null | 'personal' | 'address'>(null);
+  const [form, setForm] = useState({ displayName: '', role: '', company: '', location: '', bio: '' });
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const isOwner = !!user && !!profile && user.username === profile.username;
 
   useEffect(() => {
     setMounted(true);
@@ -66,6 +77,49 @@ export default function ProfilePage() {
       document.title = 'User Not Found | DevCard';
     }
   }, [profile, error]);
+
+  function openEdit(section: 'personal' | 'address') {
+    if (!profile) return;
+    setForm({
+      displayName: profile.displayName,
+      role: profile.role ?? '',
+      company: profile.company ?? '',
+      location: profile.location ?? '',
+      bio: profile.bio ?? '',
+    });
+    setSaveError(null);
+    setEditing(section);
+  }
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!profile) return;
+    const displayName = form.displayName.trim();
+    if (!displayName) {
+      setSaveError('Display name cannot be empty.');
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const updated = await apiFetch<Partial<PublicProfile>>('/api/profiles/me', {
+        method: 'PUT',
+        body: {
+          displayName,
+          role: form.role.trim() || null,
+          company: form.company.trim() || null,
+          location: form.location.trim() || null,
+          bio: form.bio.trim() || null,
+        },
+      });
+      setProfile({ ...profile, ...updated });
+      setEditing(null);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save your profile.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -113,8 +167,8 @@ export default function ProfilePage() {
           style={{ '--accent': profile.accentColor } as React.CSSProperties}
           id="profile-card"
         >
-          <header className="profile-header">
-            <div className="avatar-wrapper">
+          <header className="profile-id">
+            <div className="avatar-wrapper avatar-sm">
               {profile.avatarUrl ? (
                 <img
                   src={profile.avatarUrl}
@@ -131,18 +185,21 @@ export default function ProfilePage() {
               )}
               <div className="avatar-glow" style={{ background: profile.accentColor }} />
             </div>
-
-            <h1 className="display-name">{profile.displayName}</h1>
-            {profile.role && (
-              <div className="role-badge">
-                {profile.role}{profile.company ? ` @ ${profile.company}` : ''}
-              </div>
-            )}
-            {profile.bio && <p className="bio">{profile.bio}</p>}
+            <div className="profile-id-info">
+              <h1 className="profile-id-name">{profile.displayName}</h1>
+              {(profile.role || profile.company) && (
+                <p className="profile-id-sub">
+                  {profile.role}{profile.role && profile.company ? ' @ ' : ''}{profile.company || ''}
+                </p>
+              )}
+              {profile.location && (
+                <p className="profile-id-sub muted">📍 {profile.location}</p>
+              )}
+            </div>
           </header>
 
-          <div className="links-grid" id="profile-links">
-            {profile.links.map((link, i) => {
+          <div className="profile-links" id="profile-links">
+            {profile.links.map(link => {
               const platform = PLATFORMS[link.platform];
               const color = platformColors[link.platform] || '#6366f1';
               return (
@@ -151,22 +208,17 @@ export default function ProfilePage() {
                   href={link.url || getProfileUrl(link.platform, link.username)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="link-tile glass"
-                  style={{ '--delay': `${i * 0.1}s` } as React.CSSProperties}
-                  id={`link-tile-${link.platform}`}
+                  className="profile-link"
+                  id={`link-${link.platform}`}
                 >
-                  <div className="tile-icon" style={{ background: color }}>
-                    <span className="platform-initial">
-                      {platform?.name.charAt(0) || '?'}
-                    </span>
-                  </div>
-                  <div className="tile-content">
-                    <span className="platform-name">
+                  <span className="profile-link-dot" style={{ background: color }} aria-hidden="true" />
+                  <span className="profile-link-main">
+                    <span className="profile-link-name">
                       {platform?.name || link.platform}
                     </span>
-                    <span className="username">@{link.username}</span>
-                  </div>
-                  <span className="arrow">→</span>
+                    <span className="profile-link-handle">@{link.username}</span>
+                  </span>
+                  <span className="profile-link-go" aria-hidden="true">→</span>
                 </a>
               );
             })}
@@ -177,6 +229,147 @@ export default function ProfilePage() {
             <div className="logo-sm">⚡ DevCard</div>
           </footer>
         </div>
+
+        <section className="profile-sheet" aria-label="Personal information">
+          <div className="profile-sheet-head">
+            <h2 className="profile-sheet-title">Personal Information</h2>
+            {isOwner && editing !== 'personal' && (
+              <button type="button" className="btn-teal" onClick={() => openEdit('personal')}>
+                Edit
+              </button>
+            )}
+          </div>
+          {isOwner && editing === 'personal' ? (
+            <form onSubmit={saveProfile}>
+              {saveError && <div className="event-sheet-error" style={{ margin: 0 }}>{saveError}</div>}
+              <div className="sheet-row">
+                <label className="sheet-field">
+                  <span>Name</span>
+                  <input
+                    value={form.displayName}
+                    onChange={e => setForm(f => ({ ...f, displayName: e.target.value }))}
+                    required
+                    minLength={1}
+                    maxLength={100}
+                  />
+                </label>
+                <label className="sheet-field">
+                  <span>Role / title</span>
+                  <input
+                    value={form.role}
+                    onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
+                    maxLength={100}
+                    placeholder="e.g. Full Stack Engineer"
+                  />
+                </label>
+                <label className="sheet-field">
+                  <span>Company</span>
+                  <input
+                    value={form.company}
+                    onChange={e => setForm(f => ({ ...f, company: e.target.value }))}
+                    maxLength={100}
+                    placeholder="e.g. DevCard Labs"
+                  />
+                </label>
+              </div>
+              <label className="sheet-field">
+                <span>Bio</span>
+                <textarea
+                  value={form.bio}
+                  onChange={e => setForm(f => ({ ...f, bio: e.target.value }))}
+                  rows={3}
+                  maxLength={300}
+                  placeholder="What do you do?"
+                />
+              </label>
+              <div className="profile-form-actions">
+                <button type="submit" className="btn-navy" disabled={saving}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+                <button type="button" className="btn-sheet-outline" onClick={() => setEditing(null)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <dl className="profile-info-grid">
+              <div className="profile-info-item">
+                <dt>Name</dt>
+                <dd>{profile.displayName}</dd>
+              </div>
+              {isOwner && user?.email ? (
+                <div className="profile-info-item">
+                  <dt>Email address</dt>
+                  <dd>{user.email}</dd>
+                </div>
+              ) : null}
+              <div className="profile-info-item">
+                <dt>Role</dt>
+                <dd>{profile.role || '—'}</dd>
+              </div>
+              <div className="profile-info-item">
+                <dt>Company</dt>
+                <dd>{profile.company || '—'}</dd>
+              </div>
+              {profile.bio ? (
+                <div className="profile-info-item profile-info-span">
+                  <dt>Bio</dt>
+                  <dd>{profile.bio}</dd>
+                </div>
+              ) : null}
+            </dl>
+          )}
+        </section>
+
+        <section className="profile-sheet" aria-label="Address">
+          <div className="profile-sheet-head">
+            <h2 className="profile-sheet-title">Address</h2>
+            {isOwner && editing !== 'address' && (
+              <button type="button" className="btn-teal" onClick={() => openEdit('address')}>
+                Edit
+              </button>
+            )}
+          </div>
+          {isOwner && editing === 'address' ? (
+            <form onSubmit={saveProfile}>
+              {saveError && <div className="event-sheet-error" style={{ margin: 0 }}>{saveError}</div>}
+              <div className="sheet-row">
+                <label className="sheet-field">
+                  <span>Place</span>
+                  <input
+                    value={form.location}
+                    onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
+                    maxLength={120}
+                    placeholder="e.g. Mumbai, Remote"
+                  />
+                </label>
+              </div>
+              <div className="profile-form-actions">
+                <button type="submit" className="btn-navy" disabled={saving}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+                <button type="button" className="btn-sheet-outline" onClick={() => setEditing(null)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <dl className="profile-info-grid">
+              <div className="profile-info-item">
+                <dt>Place</dt>
+                <dd>{profile.location || '—'}</dd>
+              </div>
+            </dl>
+          )}
+        </section>
+
+        {isOwner && (
+          <section className="profile-sheet" aria-label="Customize appearance">
+            <h2 className="profile-sheet-title">Colours</h2>
+            <p className="sheet-hint">Accent, background and font apply to this browser only — your public card looks the same for everyone.</p>
+            <ThemeCustomizer />
+          </section>
+        )}
 
         <div className="get-your-own">
           <p>Want a card like this?</p>
@@ -192,12 +385,12 @@ export default function ProfilePage() {
             >
               Copy Link
             </button>
+            {copyMessage && (
+              <p className={`copy-message ${copyStatus}`} aria-live="polite">
+                {copyMessage}
+              </p>
+            )}
           </div>
-          {copyMessage && (
-            <p className={`copy-message ${copyStatus}`} aria-live="polite">
-              {copyMessage}
-            </p>
-          )}
         </div>
       </main>
     </>

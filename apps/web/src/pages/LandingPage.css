@@ -1,237 +1,337 @@
-/* Clean, informative styles for Landing Page */
+/* Landing page — asymmetric hero, one product specimen, no card grid. */
 
-.landing-container {
+.landing {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  font-family: 'Inter', system-ui, sans-serif;
+  background: var(--bg-primary);
   color: var(--text-primary);
-  background-color: var(--bg-primary);
+  font-family: var(--font-sans);
 }
 
-.content-wrapper {
-  max-width: 1000px;
+/* ---------- Hero ---------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5rem);
+  width: min(1180px, 100%);
   margin: 0 auto;
-  padding: 0 1.5rem;
+  padding: clamp(3.5rem, 8vw, 7rem) clamp(1.25rem, 4vw, 2.5rem)
+    clamp(3rem, 6vw, 5rem);
 }
 
-/* Sections */
-.hero-section {
-  padding: 6rem 1.5rem 4rem;
-  text-align: center;
-  background-color: var(--bg-primary);
-}
-
-.info-section {
-  padding: 4rem 1.5rem;
-}
-
-.alternate-bg {
-  background-color: var(--bg-secondary);
-}
-
-/* Hero Content */
-.hero-content h1 {
-  font-size: clamp(2.5rem, 5vw, 4rem);
+.hero-copy h1 {
+  font-family: var(--font-display);
+  font-size: var(--step-hero);
   font-weight: 800;
-  margin-bottom: 1.5rem;
-  color: var(--text-primary);
-  line-height: 1.2;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  margin: 0 0 1.25rem;
 }
 
-.hero-description {
-  font-size: 1.125rem;
+.hero-lede {
+  max-width: 46ch;
+  font-size: 1.0625rem;
+  line-height: 1.7;
   color: var(--text-secondary);
-  max-width: 650px;
-  margin: 0 auto 2.5rem;
-  line-height: 1.6;
+  margin: 0 0 2rem;
 }
 
 .hero-actions {
   display: flex;
-  gap: 1rem;
-  justify-content: center;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
 }
 
-/* Buttons */
-.btn-solid {
-  background-color: var(--primary);
-  color: white;
-  padding: 0.875rem 1.5rem;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 1rem;
-  border: none;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-  display: inline-flex;
-  align-items: center;
+/* ---------- Specimen ---------- */
+
+.specimen {
+  display: flex;
   justify-content: center;
 }
 
-.btn-solid:hover:not(.disabled) {
-  background-color: var(--primary-dark, #4f46e5);
+.specimen-card {
+  --tilt: -1.4deg;
+  position: relative;
+  width: min(420px, 100%);
+  aspect-ratio: 1.6 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.25rem, 2.5vw, 1.75rem);
+  border-radius: var(--radius-xl);
+  /* The artefact is deliberately dark in both themes — it is an object. */
+  background:
+    radial-gradient(120% 140% at 88% 4%, rgba(201, 255, 69, 0.16), transparent 55%),
+    #101418;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 40px 80px -46px rgba(0, 0, 0, 0.85);
+  transform: rotate(var(--tilt));
+  animation: specimen-settle 900ms cubic-bezier(0.22, 0.9, 0.24, 1) both;
 }
 
-.btn-solid.disabled {
-  background-color: var(--text-muted);
-  cursor: not-allowed;
-  opacity: 0.8;
+html:not(.dark) .specimen-card {
+  box-shadow: 0 22px 44px -34px rgba(0, 0, 0, 0.4);
 }
 
-.btn-outline {
-  background-color: transparent;
-  color: var(--text-primary);
-  padding: 0.875rem 1.5rem;
-  border-radius: 8px;
-  font-weight: 600;
+.specimen-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--accent);
+}
+
+@keyframes specimen-settle {
+  from {
+    opacity: 0;
+    transform: translateY(18px) rotate(calc(var(--tilt) - 2.6deg));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(var(--tilt));
+  }
+}
+
+.specimen-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.specimen-brand {
+  font-family: var(--font-display);
   font-size: 1rem;
-  border: 1px solid var(--border);
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f4f5f0;
 }
 
-.btn-outline:hover {
-  background-color: var(--bg-secondary);
-  border-color: var(--text-muted);
+.specimen-hint {
+  font-size: var(--step-4);
+  color: rgba(244, 245, 240, 0.5);
 }
 
-/* Story Section */
-#story-section h2 {
-  font-size: 2rem;
-  margin-bottom: 1.5rem;
-  text-align: center;
+.specimen-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
 }
 
-#story-section p {
-  font-size: 1.1rem;
-  line-height: 1.7;
-  color: var(--text-secondary);
-  margin-bottom: 1.25rem;
-  text-align: left;
+.specimen-rows span {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
 }
 
-/* Features Grid */
-.features-section {
-  padding: 4rem 1.5rem;
+.specimen-rows span:nth-child(2) {
+  width: 72%;
 }
 
-.features-section h2 {
-  text-align: center;
-  font-size: 2rem;
-  margin-bottom: 3rem;
+.specimen-rows span:nth-child(3) {
+  width: 46%;
 }
 
-.features-grid {
+.specimen-platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.specimen-chip {
+  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(244, 245, 240, 0.82);
+  font-size: 0.8125rem;
+}
+
+.specimen-chip:first-child {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.specimen-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.specimen-handle {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: rgba(244, 245, 240, 0.55);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.specimen-qr {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.85) 0 3px, transparent 3px 6px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.85) 0 3px, transparent 3px 6px),
+    rgba(255, 255, 255, 0.06);
+  opacity: 0.55;
+}
+
+/* ---------- Steps ---------- */
+
+.steps {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 0 clamp(1.25rem, 4vw, 2.5rem) clamp(3rem, 6vw, 5rem);
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin: 0 0 1rem;
+}
+
+.step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.step {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 2rem;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(1.5rem, 3.5vw, 2.25rem) 0;
+  border-bottom: 1px solid var(--border);
 }
 
-.info-card {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 2rem;
-  transition: box-shadow 0.2s ease;
+.step-number {
+  font-family: var(--font-mono);
+  font-size: var(--step-4);
+  color: var(--text-muted);
+  padding-top: 0.35rem;
 }
 
-.info-card:hover {
-  box-shadow: var(--shadow-md);
+.step-body h3 {
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.5rem;
 }
 
-.info-icon {
-  font-size: 2rem;
-  margin-bottom: 1rem;
-}
-
-.info-card h3 {
-  font-size: 1.25rem;
-  margin-bottom: 0.75rem;
-}
-
-.info-card p {
+.step-body p {
+  max-width: var(--measure);
+  margin: 0;
   color: var(--text-secondary);
-  line-height: 1.6;
+  line-height: 1.7;
 }
 
-/* Community Section */
-.text-center {
-  text-align: center;
+/* ---------- Community ---------- */
+
+.community {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: clamp(2rem, 4vw, 3rem) clamp(1.25rem, 4vw, 2.5rem);
+  border-top: 1px solid var(--border);
 }
 
-#community-section h2 {
-  font-size: 2rem;
-  margin-bottom: 1.5rem;
-}
-
-.community-description {
-  font-size: 1.1rem;
-  color: var(--text-secondary);
-  max-width: 700px;
-  margin: 0 auto 2.5rem;
-  line-height: 1.6;
+.community-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .community-links {
   display: flex;
-  gap: 1.5rem;
-  justify-content: center;
   flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .community-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.25rem;
-  border-radius: 8px;
-  font-weight: 500;
-  text-decoration: none;
-  background-color: var(--bg-primary);
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   color: var(--text-primary);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  font-size: 0.9375rem;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .community-link:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--accent-border);
+  color: var(--primary);
 }
 
-/* Footer */
+/* ---------- Footer ---------- */
+
 .landing-footer {
-  text-align: center;
-  padding: 2.5rem 1.5rem;
-  border-top: 1px solid var(--border);
-  color: var(--text-muted);
   margin-top: auto;
+  padding: 2rem clamp(1.25rem, 4vw, 2.5rem);
+  border-top: 1px solid var(--border);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.landing-footer p {
+  margin: 0;
 }
 
 .footer-link {
-  color: var(--primary);
-  text-decoration: none;
-  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .footer-link:hover {
-  text-decoration: underline;
+  color: var(--primary);
 }
 
-@media (max-width: 640px) {
-  .hero-content h1 {
-    font-size: 2.25rem;
+/* ---------- Responsive ---------- */
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: clamp(2.5rem, 7vw, 4rem);
   }
-  
-  .hero-actions {
-    flex-direction: column;
+
+  .specimen {
+    justify-content: flex-start;
   }
-  
-  .community-links {
-    flex-direction: column;
+
+  .specimen-card {
+    --tilt: -0.8deg;
+  }
+}
+
+@media (max-width: 560px) {
+  .step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+
+  .step-number {
+    padding-top: 0;
+  }
+
+  .hero-actions .btn-primary,
+  .hero-actions .btn-secondary {
+    flex: 1 1 100%;
   }
 }
