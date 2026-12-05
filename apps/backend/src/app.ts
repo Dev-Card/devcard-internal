@@ -9,7 +9,6 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, {type FastifyInstance, type FastifyReply, type FastifyRequest} from 'fastify';
 
-import { prismaPlugin } from './plugins/prisma.js';
 import { redisPlugin } from './plugins/redis.js';
 import { refreshTokenCleanupPlugin } from './plugins/refreshTokenCleanup.js';
 import { analyticsRoutes } from './routes/analytics.js';
@@ -22,17 +21,17 @@ import { nfcRoutes } from './routes/nfc.js';
 import { profileRoutes } from './routes/profiles.js';
 import { publicRoutes } from './routes/public.js';
 import { teamRoutes } from './routes/team.js';
-import { verifyRoutes } from './routes/verify.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { extractRawJwt, blocklistKey } from './utils/jwt.js';
-import { validateEnv } from './utils/validateEnv.js';
+import { organizerAuthRoutes } from './routes/organiser.js';
+import mongoose from 'mongoose';
 
 import type { AuthenticatedUser } from './types/fastify.js';
+import config from './config/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export async function buildApp(): Promise<FastifyInstance> {
-  validateEnv();
   const app = Fastify({
     logger: {
       level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
@@ -44,12 +43,22 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   app.addHook('onRequest', (request, _reply, done) => {
-    app.log.info({ method: request.method, url: request.url }, 'incoming request');
+    const url = request.url.split('?')[0];
+
+    app.log.info(
+      { method: request.method, url },
+      'incoming request',
+    );
+
     done();
   });
 
+  app.addHook('onClose', async () => {
+    await mongoose.disconnect();
+  });
+
   await app.register(cors, {
-    origin: process.env.PUBLIC_APP_URL || 'http://localhost:5173',
+    origin: config.publicAppUrl, 
     credentials: true,
   });
 
@@ -83,15 +92,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024 } });
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
 
-// ─── Database & Cache Plugins ───
-if (process.env.NODE_ENV !== 'test') {
-  await app.register(prismaPlugin);
-}
-
-if (process.env.NODE_ENV !== 'test') {
-  await app.register(redisPlugin);
-  await app.register(refreshTokenCleanupPlugin);
-}
+// if (process.env.NODE_ENV !== 'test') {
+//   await app.register(redisPlugin);
+//   await app.register(refreshTokenCleanupPlugin);
+// }
 
   // ─── Auth Decorator ───
   // Checks the Redis blocklist before calling jwtVerify so that a logged-out
@@ -119,19 +123,19 @@ if (process.env.NODE_ENV !== 'test') {
     }
   });
 
-  await app.register(authRoutes, { prefix: '/auth' });
-  await app.register(profileRoutes, { prefix: '/api/profiles' });
-  await app.register(cardRoutes, { prefix: '/api/cards' });
-  await app.register(publicRoutes, { prefix: '/api/u' });
-  await app.register(followRoutes, { prefix: '/api/follow' });
-  await app.register(connectRoutes, { prefix: '/api/connect' });
-  await app.register(analyticsRoutes, { prefix: '/api/analytics' });
-  await app.register(eventRoutes, { prefix: '/api/events' });
-  await app.register(nfcRoutes, { prefix: '/api/nfc' });
-  await app.register(teamRoutes, { prefix: '/api/teams' });
-  await app.register(verifyRoutes, { prefix: '/api/verify' });
-  await app.register(webhookRoutes, { prefix: '/api/webhooks' });
-
+  // await app.register(authRoutes, { prefix: '/auth' });
+  // await app.register(profileRoutes, { prefix: '/api/profiles' });
+  // await app.register(cardRoutes, { prefix: '/api/cards' });
+  // await app.register(publicRoutes, { prefix: '/api/u' });
+  // await app.register(followRoutes, { prefix: '/api/follow' });
+  // await app.register(connectRoutes, { prefix: '/api/connect' });
+  // await app.register(analyticsRoutes, { prefix: '/api/analytics' });
+  // await app.register(eventRoutes, { prefix: '/api/events' });
+  // await app.register(nfcRoutes, { prefix: '/api/nfc' });
+  // await app.register(teamRoutes, { prefix: '/api/teams' });
+  // await app.register(webhookRoutes, { prefix: '/api/webhooks' });
+  await app.register(organizerAuthRoutes, {prefix: '/organizers'})
+  
   app.get('/health', async () => ({
     status: 'ok',
     timestamp: new Date().toISOString(),

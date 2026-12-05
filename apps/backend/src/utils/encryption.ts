@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 
 const ALGORITHM = 'aes-256-gcm';
@@ -57,4 +58,20 @@ export function decrypt(encryptedBase64: string): string {
   decrypted = Buffer.concat([decrypted, decipher.final()]);
 
   return decrypted.toString('utf8');
+}
+
+/**
+ * Hash password
+ */
+
+export function hashPassword(password:string): Promise<string> {
+  const SALT_ROUND = 16 
+  return bcrypt.hash(password, SALT_ROUND)
+}
+/**
+ * Compare hash password
+ */
+
+export function comparePassword(password:string, hashedPassword:string): Promise<boolean> {
+  return bcrypt.compare(password, hashedPassword)
 }

@@ -1,5 +1,4 @@
-import { Prisma } from '@prisma/client';
-
+import mongoose from "mongoose"
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 interface GoogleTokenResponse {
@@ -27,35 +26,36 @@ export interface GitHubTokenErrorResponse {
 }
 
 
-
 export function getErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
 export function handleDbError(error: unknown, request: FastifyRequest, reply: FastifyReply): FastifyReply {
   request.log.error(error);
-  
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    // P2002: Unique constraint failed
-    if (error.code === 'P2002') {
-      return reply.status(409).send({ error: 'Conflict: Record already exists or violates unique constraint' });
+
+  if (error instanceof mongoose.mongo.MongoServerError) {
+    // 11000: Unique index violation
+    if (error.code === 11000) {
+      return reply.status(409).send({ success: false ,error: 'Conflict: Record already exists or violates unique constraint' });
     }
-    // P2025: Record to update not found
-    if (error.code === 'P2025') {
-      return reply.status(404).send({ error: 'Not Found: Record does not exist' });
+    // 121: Collection schema validation failed
+    if (error.code === 121) {
+      return reply.status(400).send({success: false , error: 'Constraint failed: Document failed validation' });
     }
-    // P2003: Foreign key constraint failed
-    if (error.code === 'P2003') {
-      return reply.status(400).send({ error: 'Constraint failed: Related record not found or invalid' });
-    }
-    return reply.status(400).send({ error: `Database error: ${error.message}` });
+    return reply.status(400).send({success: false , error: `Database error: ${error.message}` });
   }
-  
-  if (error instanceof Prisma.PrismaClientValidationError) {
-    return reply.status(400).send({ error: 'Database validation failed' });
+  // Record not found (.orFail() or save() on a deleted document)
+  if (error instanceof mongoose.Error.DocumentNotFoundError) {
+    return reply.status(404).send({ success: false ,error: 'Not Found: Record does not exist' });
   }
-  
-  return reply.status(500).send({ error: 'Internal Server Error' });
+  // Invalid ObjectId or wrong field type
+  if (error instanceof mongoose.Error.CastError) {
+    return reply.status(400).send({ error: `Invalid value for field: ${error.path}` });
+  }
+  if (error instanceof mongoose.Error.ValidationError) {
+    return reply.status(400).send({ success: false ,error: 'Database validation failed' });
+  }
+  return reply.status(500).send({ success: false ,error: 'Internal Server Error' });
 }
 
 export function isGoogleTokenError(
