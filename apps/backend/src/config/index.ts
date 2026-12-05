@@ -52,18 +52,35 @@ function loadConfig(): Config {
   const smtpFrom = process.env.SMTP_FROM;
 
   const requiredEnv = [
-    nodeEnvironment, port, mongoUrl, jwtSecret, accessTokenExpiry,
-    databaseName, organizerGoogleClientId,
-    organizerGoogleClientSecret, googleRedirectUri,
-    organizerGithubClientId, organizerGithubClientSecret,
-    githubRedirectUri, publicAppUrl,
-  ];
+    ['NODE_ENV', nodeEnvironment],
+    ['PORT', port],
+    ['MONGO_DB_URL', mongoUrl],
+    ['JWT_SECRET', jwtSecret],
+    ['ACCESS_TOKEN_EXPIRY', accessTokenExpiry],
+    ['DATABASE_NAME', databaseName],
+    ['ORGANIZER_GOOGLE_CLIENT_ID', organizerGoogleClientId],
+    ['ORGANIZER_GOOGLE_CLIENT_SECRET', organizerGoogleClientSecret],
+    ['ORGANIZER_GOOGLE_REDIRECT_URI', googleRedirectUri],
+    ['ORGANIZER_GITHUB_CLIENT_ID', organizerGithubClientId],
+    ['ORGANIZER_GITHUB_CLIENT_SECRET', organizerGithubClientSecret],
+    ['ORGANIZER_GITHUB_REDIRECT_URI', githubRedirectUri],
+    ['PUBLIC_APP_URL', publicAppUrl],
+    ['BACKEND_URL', backend_url],
+    ['SMTP_HOST', smtpHost],
+    ['SMTP_PORT', smtpPort],
+    ['SMTP_USER', smtpUser],
+    ['SMTP_PASSWORD', smtpPassword],
+    ['SMTP_FROM', smtpFrom],
+  ] as const;
 
-  if (requiredEnv.some((value) => !value)) {
-    logger.error('Environment variable missing');
-    throw new Error('Environment variable is missing');
+  const missingEnv = requiredEnv
+    .filter(([, value]) => !value)
+    .map(([key]) => key);
+
+  if (missingEnv.length > 0) {
+    logger.error( 'Environment variables missing');
+    throw new Error(`Missing environment variables: ${missingEnv.join(', ')}`);
   }
-
   const numericEnv = [port, smtpPort];
 
   if (numericEnv.some((value) => Number.isNaN(Number(value)))) {
