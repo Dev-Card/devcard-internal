@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { logger } from '../utils/logger';
 
-dotenv.config();
+// dotenv.config();
 
 interface Config {
   nodeEnvironment: string;
