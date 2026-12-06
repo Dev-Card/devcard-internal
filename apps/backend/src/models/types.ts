@@ -1,3 +1,5 @@
+//Organizers Types
+
 export const OrganizerType = {
   COMPANY: "COMPANY",
   STUDENT_CLUB: "STUDENT_CLUB",
@@ -8,6 +10,14 @@ export const OrganizerType = {
 
 export type OrganizerType = (typeof OrganizerType)[keyof typeof OrganizerType];
 
+export const OrganizerStatus = {
+  PENDING: "PENDING",
+  ACTIVE: "ACTIVE",
+  REJECTED: "REJECTED",
+} as const;
+
+export type OrganizerStatus = (typeof OrganizerStatus)[keyof typeof OrganizerStatus];
+
 export const Role = {
   SUPERORGANISER: "SUPERORGANISER",
   ORGANISER: "ORGANISER",
@@ -17,7 +27,9 @@ export const Role = {
 } as const;
 
 export type Role = (typeof Role)[keyof typeof Role];
+//////////////////////////////////////////////////////////////////////////////////////////////////
 
+//Connect Types
 export const CardVisibility = {
   PUBLIC: "PUBLIC",
   UNLISTED: "UNLISTED",
@@ -34,11 +46,35 @@ export const TeamRole = {
 
 export type TeamRole = (typeof TeamRole)[keyof typeof TeamRole];
 
+//////////////////////////////////////////////////////////////////////////////////////////////////
 
-export const OrganizerStatus = {
-  PENDING: "PENDING",
-  ACTIVE: "ACTIVE",
-  REJECTED: "REJECTED",
-} as const;
+//Events
+export enum EventCategory {
+  CONFERENCE = 'CONFERENCE',
+  MEETUP = 'MEETUP',
+  HACKATHON = 'HACKATHON',
+  WORKSHOP = 'WORKSHOP',
+  NETWORKING = 'NETWORKING',
+  CONCERT = 'CONCERT',
+  SPORTS = 'SPORTS',
+}
 
-export type OrganizerStatus = (typeof OrganizerStatus)[keyof typeof OrganizerStatus];
+export enum EventStatus {
+  DRAFT = 'DRAFT',
+  PUBLISHED = 'PUBLISHED',
+  REGISTRATION_OPEN = 'REGISTRATION_OPEN',
+  SOLD_OUT = 'SOLD_OUT',
+  ONGOING = 'ONGOING',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum RegistrationMode {
+  OPEN = 'OPEN',
+  APPROVAL_REQUIRED = 'APPROVAL_REQUIRED',
+  INVITE_ONLY = 'INVITE_ONLY',
+  SOLD_OUT = 'SOLD_OUT',
+  CLOSED = 'CLOSED',
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////
