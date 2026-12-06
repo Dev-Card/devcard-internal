@@ -576,12 +576,35 @@ export async function organizerAuthRoutes(
   });
 
   // POST /organizers/logout
-  app.post('/auth/logout', async (_request, reply:FastifyReply) => {
-    return reply
-      .clearCookie('accessToken', { path: '/' })
-      .send({ message: 'Signed out successfully' });
-  });
+  app.post('/auth/logout', {
+    preHandler: authenticateOrganizer,
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const organizer = await Organizer.findByIdAndUpdate(
+        request.organizer.id,
+        { $inc: { tokenVersion: 1 } },
+        { new: true }
+      );
 
+      if (!organizer) {
+        return reply.status(404).send({
+          success: false,
+          error: 'Unable to complete logout.',
+        });
+      }
+
+      return reply
+        .clearCookie('accessToken', { path: '/' })
+        .status(200)
+        .send({
+          success: true,
+          message: 'Signed out successfully.',
+        });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
   app.post('/auth/verify-email', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const parsed = verifyEmailSchema.safeParse(request.query);
