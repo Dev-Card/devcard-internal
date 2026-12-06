@@ -33,12 +33,3 @@ export const TeamRole = {
 } as const;
 
 export type TeamRole = (typeof TeamRole)[keyof typeof TeamRole];
-
-
-export const OrganizerStatus = {
-  PENDING: "PENDING",
-  ACTIVE: "ACTIVE",
-  REJECTED: "REJECTED",
-} as const;
-
-export type OrganizerStatus = (typeof OrganizerStatus)[keyof typeof OrganizerStatus];
