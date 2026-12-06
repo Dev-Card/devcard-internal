@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 import { EventCategory, EventStatus, RegistrationMode } from './types';
 
+//Need to add registrations model , Approved,Tickets sold 
 export interface IEvent extends Document {
   organisationId: Types.ObjectId;
 
@@ -39,13 +40,15 @@ export interface IEvent extends Document {
 
   createdAt: Date;
   updatedAt: Date;
+
+  isVerified: boolean; 
 }
 
 const eventSchema = new Schema<IEvent>(
   {
     organisationId: {
       type: Schema.Types.ObjectId,
-      ref: 'Organisation',
+      ref: 'OrganizerProfile',
       required: true,
     },
 
@@ -173,6 +176,10 @@ const eventSchema = new Schema<IEvent>(
     guestRegistrationAllowed: {
       type: Boolean,
       default: true,
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
     },
   },
   {

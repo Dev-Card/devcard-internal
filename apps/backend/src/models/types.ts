@@ -78,3 +78,55 @@ export enum RegistrationMode {
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
+
+export enum RegistrationStatus {
+  PENDING = 'PENDING',
+  CONFIRMED = 'CONFIRMED',
+  WAITLISTED = 'WAITLISTED',
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED',
+  ATTENDED = 'ATTENDED',
+  NO_SHOW = 'NO_SHOW',
+}
+
+export enum TicketVisibility {
+  PUBLIC = 'PUBLIC',
+  HIDDEN = 'HIDDEN',
+}
+
+export enum TicketStatus {
+  ACTIVE = 'ACTIVE',
+  USED = 'USED',
+  REVOKED = 'REVOKED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum OrderStatus {
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum PaymentProvider {
+  RAZORPAY = 'RAZORPAY',
+  STRIPE = 'STRIPE',
+}
+
+export enum PaymentStatus {
+  CREATED = 'CREATED',
+  PENDING = 'PENDING',
+  SUCCEEDED = 'SUCCEEDED',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+  PARTIALLY_REFUNDED = 'PARTIALLY_REFUNDED',
+}
+
+export enum WaitlistStatus {
+  WAITING = 'WAITING',
+  OFFERED = 'OFFERED',
+  PROMOTED = 'PROMOTED',
+  DECLINED = 'DECLINED',
+  EXPIRED = 'EXPIRED',
+}
