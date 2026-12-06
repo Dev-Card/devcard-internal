@@ -87,4 +87,12 @@ const resendVerificationSchema = z.object({
     .max(254, 'Email is too long')
     .regex(emailRegex, 'Enter a valid email address'),
 })
-export { registerSchema , loginSchema, oauthCallbackSchema, verifyEmailSchema, resendVerificationSchema}
+
+const securityPinSchema = z.object({
+  pin: z
+    .string()
+    .length(6, 'PIN must be exactly 6 digits')
+    .regex(/^\d{6}$/, 'PIN must contain only digits'),
+});
+
+export { registerSchema , loginSchema, oauthCallbackSchema, verifyEmailSchema, resendVerificationSchema, securityPinSchema}

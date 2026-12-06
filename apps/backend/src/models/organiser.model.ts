@@ -98,6 +98,10 @@ const OrganizerProfileSchema = new Schema(
       default: OrganizerStatus.PENDING,
       required: true,
     },
+    securityPinHash: {
+      type: String,
+      default: null,
+    },
   },
 );
 

@@ -75,3 +75,20 @@ export function hashPassword(password:string): Promise<string> {
 export function comparePassword(password:string, hashedPassword:string): Promise<boolean> {
   return bcrypt.compare(password, hashedPassword)
 }
+
+/**
+ * Hash pin
+*/
+
+export function hashPin(pin:string): Promise<string> {
+  const SALT_ROUND = 18 
+  return bcrypt.hash(pin, SALT_ROUND)
+}
+
+/**
+ * Compare pin
+ */
+
+export function comparePin(pin:string, hashedPin: string): Promise<boolean>{
+  return bcrypt.compare(pin, hashedPin)
+}

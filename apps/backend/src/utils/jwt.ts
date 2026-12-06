@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
-
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-
-
 
 export function signAccessToken(app: FastifyInstance, user: {id:string, username:string}):string{
   return app.jwt.sign(
@@ -37,4 +34,13 @@ export function extractRawJwt(request: FastifyRequest): string | null {
 export function blocklistKey(rawJwt: string): string {
   const sig = rawJwt.split('.')[2] ?? rawJwt;
   return `blocklist:${createHash('sha256').update(sig).digest('hex')}`;
+}
+
+
+export function extractOrganizerJwt(request: FastifyRequest): string | null {
+  const auth = request.headers.authorization;
+  if (auth?.startsWith('Bearer ')) {
+    return auth.slice(7) || null;
+  }
+  return request.cookies?.accessToken || null;
 }
