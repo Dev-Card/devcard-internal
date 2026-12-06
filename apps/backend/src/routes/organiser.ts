@@ -1,13 +1,15 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { loginSchema, oauthCallbackSchema, registerSchema, resendVerificationSchema, verifyEmailSchema } from '../validations/organiser.validation';
+import { loginSchema, oauthCallbackSchema, registerSchema, resendVerificationSchema, verifyEmailSchema,securityPinSchema } from '../validations/organiser.validation';
 import { handleDbError } from '../utils/error.util';
-import { comparePassword, hashPassword } from '../utils/encryption';
+import { comparePassword, comparePin, hashPassword, hashPin } from '../utils/encryption';
 import { logger } from '../utils/logger';
 import { Organizer } from '../models/organiser.model';
 import crypto from 'crypto'
 import bcrypt from 'bcryptjs';
 import config from '../config';
 import { sendVerificationEmail } from '../services/emailService';
+import { authenticateOrganizer } from '../utils/authenticateOrganizer';
+import { redisPlugin } from '../plugins/redis';
 
 const cookieOptions = {
   path: '/',
@@ -762,8 +764,207 @@ export async function organizerAuthRoutes(
       handleDbError(error, request, reply)
     }
   });
+
+  app.get('/auth/me',
+    {
+      preHandler: authenticateOrganizer
+    },async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+
+      //TODO: CACHE THIS
+      const organizer = await Organizer.findById(request.organizer.id).select('-password');
+
+      if (!organizer) {
+        logger.warn('Organizer not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        })
+        return reply.code(404).send({
+          message: 'Organizer not found',
+        });
+      }
+
+    const organizerData = {
+      id: organizer.id,
+      email: organizer.email,
+      organizationName: organizer.organizationName,
+      type: organizer.type,
+      description: organizer.description,
+      tokenVersion: organizer.tokenVersion,
+      website: organizer.website,
+      logoUrl: organizer.logoUrl,
+      role: organizer.role,
+      phoneNumber: organizer.phoneNumber,
+      city: organizer.city,
+      country: organizer.country,
+      emailVerified: organizer.emailVerified,
+      status: organizer.status,
+    };
+    return reply.status(200).send({
+      success: true, 
+      organizer: organizerData,
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.post('/auth/security-pin', {
+    preHandler: authenticateOrganizer
+  }, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = securityPinSchema.safeParse(request.body);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const {pin} = parsed.data;
+
+    const organizerId = request.organizer.id
+    const organizer = await Organizer.findById(organizerId)
+
+    if (!organizer || !organizer.emailVerified) {
+      logger.warn('security pin setup validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        organizerFound: !!organizer,
+        emailVerified: organizer?.emailVerified ?? null,
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: 'Unable to set security PIN. Please verify your email first.',
+      });
+    }
+
+    if (organizer.securityPinHash) {
+
+      logger.warn('Security PIN is already configured.', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 409,
+      })
+      return reply.status(409).send({
+        success: false,
+        error: 'Security PIN is already configured.',
+      });
+    }   
+
+    const hashedPin = await hashPin(pin)
+
+    organizer.securityPinHash = hashedPin
+    await organizer.save()
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Pin set successfully"
+    })
+
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.post('/auth/security-pin/verify', {
+    preHandler: authenticateOrganizer, 
+    config: {
+      rateLimit: {
+        max: 5,
+        timeWindow: '1 hour',
+        keyGenerator: (request) => request.organizer.id,
+      },
+    },
+  }, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = securityPinSchema.safeParse(request.body);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const {pin} = parsed.data;
+
+    const organizerId = request.organizer.id
+    const organizer = await Organizer.findById(organizerId)
+
+    if (!organizer || !organizer.emailVerified) {
+      logger.warn('security pin setup validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        organizerFound: !!organizer,
+        emailVerified: organizer?.emailVerified ?? null,
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: 'Unable to set security PIN. Please verify your email first.',
+      });
+    }
+
+    if (!organizer.securityPinHash) {
+      logger.warn('Security PIN is not configured', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 409,
+      })
+
+      return reply.status(409).send({
+        success: false,
+        error: 'Security PIN is not configured.',
+      });
+    }
+
+    const isPinCorrect = await comparePin(pin, organizer.securityPinHash)
+
+    if (!isPinCorrect) {
+      logger.warn('security pin verification failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        organizerId: request.organizer.id,
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: 'Unable to verify security PIN.',
+      });
+    }
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Pin verified"
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
 }
 
-  
 
 
