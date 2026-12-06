@@ -12,28 +12,51 @@ interface OrganizerTokenPayload {
 
 export async function authenticateOrganizer(request: FastifyRequest, reply: FastifyReply
 ) {
+  const token = extractOrganizerJwt(request);
+  
+  if (!token) {
+    logger.error("Unauthorized")
+    return reply.code(401).send({ message: 'Unauthorized' });
+  }
+  let payload: OrganizerTokenPayload;
   try {
-    const token = extractOrganizerJwt(request);
+    payload =  request.server.jwt.verify<OrganizerTokenPayload>(token);
+  } catch(error) {
+    logger.warn('organizer token verification failed', {
+      method: request.method,
+      route: request.routeOptions.url,
+      error,
+    });
 
-    if (!token) {
-        logger.error("Unauthorized")
-      return reply.code(401).send({ message: 'Unauthorized' });
-    }
+    return reply.code(401).send({
+      message: 'Unauthorized',
+    });
+  }
 
-    const payload =  request.server.jwt.verify<OrganizerTokenPayload>(token);
-
-    const organizer = await Organizer.findById(payload.id).select('-password');;
+ try {
+    const organizer = await Organizer.findById(payload.id).select('-password');
 
     if (!organizer || organizer.tokenVersion !== payload.version) {
-      logger.error("Unauthorized")
-      return reply.code(401).send({ message: 'Unauthorized' });
+      return reply.code(401).send({
+        message: 'Unauthorized',
+      });
     }
 
     request.organizer = {
-      id: organizer.id, 
-      tokenVersion: organizer.tokenVersion
+      id: organizer.id,
+      tokenVersion: organizer.tokenVersion,
     };
-  } catch {
-    return reply.code(401).send({ message: 'Unauthorized' });
+
+  } catch (error) {
+    logger.error('organizer authentication database lookup failed', {
+      method: request.method,
+      route: request.routeOptions.url,
+      organizerId: payload.id,
+      error,
+    });
+
+    return reply.code(500).send({
+      message: 'Internal server error',
+    });
   }
 }

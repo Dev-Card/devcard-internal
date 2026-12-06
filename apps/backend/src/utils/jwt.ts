@@ -37,23 +37,6 @@ export function blocklistKey(rawJwt: string): string {
 }
 
 
-function signOrganizerAccessToken(
-  app: FastifyInstance,
-  organizer: { id: string; tokenVersion: number }
-): string {
-  return app.jwt.sign(
-    {
-      id: organizer.id,
-      sub: organizer.id,
-      accountType: 'ORGANIZER',
-      version: organizer.tokenVersion,
-    },
-    {
-      expiresIn: '1d',
-    }
-  );
-}
-
 export function extractOrganizerJwt(request: FastifyRequest): string | null {
   const auth = request.headers.authorization;
   if (auth?.startsWith('Bearer ')) {

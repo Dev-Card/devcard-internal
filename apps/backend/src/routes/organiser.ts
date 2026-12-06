@@ -804,6 +804,7 @@ export async function organizerAuthRoutes(
           statusCode: 404,
         })
         return reply.code(404).send({
+          success: false, 
           message: 'Organizer not found',
         });
       }
@@ -888,29 +889,50 @@ export async function organizerAuthRoutes(
     }   
 
     const hashedPin = await hashPin(pin)
+    const updatedOrganizer = await Organizer.findOneAndUpdate(
+      {
+        _id: organizerId,
+        securityPinHash: null,
+        emailVerified: true,
+      },
+      {
+        $set: { securityPinHash: hashedPin },
+      },
+      { new: true }
+    );
 
-    organizer.securityPinHash = hashedPin
-    await organizer.save()
+    if (!updatedOrganizer) {
+      logger.warn('security pin setup conflict', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 409,
+        organizerId,
+      });
+
+      return reply.status(409).send({
+        success: false,
+        error: 'Security PIN is already configured.',
+      });
+    }
 
     return reply.status(200).send({
-      success: true, 
-      message: "Pin set successfully"
+      success: true,
+      message: 'Security PIN is configured.'
     })
-
     } catch (error) {
       handleDbError(error, request, reply)
     }
   })
 
   app.post('/auth/security-pin/verify', {
-    preHandler: authenticateOrganizer, 
-    config: {
-      rateLimit: {
+  preHandler: [
+      authenticateOrganizer,
+      app.rateLimit({
         max: 5,
         timeWindow: '1 hour',
         keyGenerator: (request) => request.organizer.id,
-      },
-    },
+      }),
+    ],
   }, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
     const parsed = securityPinSchema.safeParse(request.body);
