@@ -183,7 +183,7 @@ const eventSchema = new Schema<IEvent>(
 
 eventSchema.index({ organisationId: 1, startsAt: 1 });
 eventSchema.index({ status: 1, startsAt: 1 });
-eventSchema.index({ featured: 1 });
+eventSchema.index({ featured: 1 })
 
 const Event = mongoose.model<IEvent>('Event', eventSchema);
 
