@@ -15,6 +15,7 @@ import mongoose from 'mongoose';
 
 import type { AuthenticatedUser } from './types/fastify.js';
 import config from './config/index.js';
+import { eventRoutes } from './routes/event.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -117,11 +118,11 @@ export async function buildApp(): Promise<FastifyInstance> {
   // await app.register(followRoutes, { prefix: '/api/follow' });
   // await app.register(connectRoutes, { prefix: '/api/connect' });
   // await app.register(analyticsRoutes, { prefix: '/api/analytics' });
-  // await app.register(eventRoutes, { prefix: '/api/events' });
   // await app.register(nfcRoutes, { prefix: '/api/nfc' });
   // await app.register(teamRoutes, { prefix: '/api/teams' });
   // await app.register(webhookRoutes, { prefix: '/api/webhooks' });
   await app.register(organizerAuthRoutes, {prefix: '/organizers'})
+  await app.register(eventRoutes, {prefix: '/public/events'})
   
   app.get('/health', async () => ({
     status: 'ok',

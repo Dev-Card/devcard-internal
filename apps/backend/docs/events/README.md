@@ -1,4 +1,4 @@
-GET    /public/events
+GET    /public/events/all 
 GET    /public/events/:slug
 GET    /public/events/:slug/registration-form
 POST   /public/events/:slug/registrations

@@ -1,4 +1,4 @@
-import mongoose, { Schema, Document, Types } from 'mongoose';
+import mongoose, {Schema, type Document, type Types } from 'mongoose';
 import { EventCategory, EventStatus, RegistrationMode } from './types';
 
 //Need to add registrations model , Approved,Tickets sold 
@@ -121,6 +121,7 @@ const eventSchema = new Schema<IEvent>(
     capacity: {
       type: Number,
       required: true,
+      min: 1
     },
 
     registeredCount: {

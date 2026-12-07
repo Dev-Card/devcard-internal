@@ -79,7 +79,6 @@ const ticketSchema = new Schema<ITicket>(
 );
 
 ticketSchema.index({ eventId: 1, status: 1 });
-ticketSchema.index({ registrationId: 1 });
 
 const Ticket = mongoose.model<ITicket>('Ticket', ticketSchema);
 

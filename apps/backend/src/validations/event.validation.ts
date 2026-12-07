@@ -1,17 +1,9 @@
 import { z } from "zod";
+import { EventCategory } from "../models/types";
 
 const getEventsQuerySchema = z.strictObject({
   search: z.string().trim().min(1).max(100).optional(),
-  category: z.enum([
-    "CONFERENCE",
-    "WORKSHOP",
-    "MEETUP",
-    "WEBINAR",
-    "HACKATHON",
-    "CONCERT",
-    "EXHIBITION",
-    "OTHER",
-  ]).optional(),
+  category: z.nativeEnum(EventCategory).optional(),
   featured: z.enum(["true", "false"])
     .transform(value => value === "true")
     .optional(),

@@ -24,7 +24,7 @@ interface Cursor{
 export async function eventRoutes(
   app: FastifyInstance,
 ): Promise<void> {
-  app.get('/public/events', async(request: FastifyRequest, reply: FastifyReply) => {
+  app.get('/all', async(request: FastifyRequest, reply: FastifyReply) => {
     try {
     const parsed = getEventsQuerySchema.safeParse(request.query);
 
@@ -88,7 +88,7 @@ export async function eventRoutes(
       } catch (error) {
         return reply.status(400).send({
           success: false,
-          error1: 'invalid_cursor',
+          error: (error as Error).message,
         });
       }
       const cursorDate = new Date(cursor.startsAt)
@@ -146,7 +146,7 @@ export async function eventRoutes(
     }
   })
 
-  app.get('/public/events/:slug', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+  app.get('/:slug', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
       
     } catch (error) {
@@ -154,7 +154,7 @@ export async function eventRoutes(
     }
   })
 
-  app.get('/public/events/:slug/registration-form', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+  app.get('/:slug/registration-form', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
       
     } catch (error) {
@@ -162,7 +162,7 @@ export async function eventRoutes(
     }
   })
 
-  app.post('/public/events/:slug/registrations', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/:slug/registrations', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
       
     } catch (error) {
@@ -170,7 +170,7 @@ export async function eventRoutes(
     }
   })
 
-  app.get('/public/events/:slug/workshops', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+  app.get('/:slug/workshops', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
       
     } catch (error) {
@@ -178,7 +178,7 @@ export async function eventRoutes(
     }
   })
 
-  app.post('/public/events/:slug/workshops/:workshopId/register', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/:slug/workshops/:workshopId/register', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
       
     } catch (error) {
@@ -186,7 +186,7 @@ export async function eventRoutes(
     }
   })
 
-  app.post('/public/events/:slug/waitlist', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/:slug/waitlist', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
       
     } catch (error) {
