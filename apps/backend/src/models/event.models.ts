@@ -42,6 +42,9 @@ export interface IEvent extends Document {
   updatedAt: Date;
 
   isVerified: boolean; 
+  registrationForm : Types.ObjectId;
+  registrations : Types.ObjectId
+  workshops : Types.ObjectId[]
 }
 
 const eventSchema = new Schema<IEvent>(
@@ -181,6 +184,21 @@ const eventSchema = new Schema<IEvent>(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    registrationForm: {
+      type: Schema.Types.ObjectId,
+      ref: 'RegistrationForm',
+      default: null,
+    },
+    registrations: {
+      type: Schema.Types.ObjectId,
+      ref: 'Registration',
+      default: null,
+    },
+    workshops: {
+      type: [Schema.Types.ObjectId],
+      ref: 'Workshop',
+      default: [],
     },
   },
   {

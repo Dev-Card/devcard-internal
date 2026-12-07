@@ -31,11 +31,13 @@ const registrationSchema = new Schema<IRegistration>(
       type: Schema.Types.ObjectId,
       ref: 'OrganizerProfile',
     },
+
     status: {
       type: String,
       enum: Object.values(RegistrationStatus),
       default: RegistrationStatus.PENDING,
     },
+    
     participantCategory: {
       type: String,
       default: 'Attendee',
@@ -78,7 +80,6 @@ const registrationSchema = new Schema<IRegistration>(
 registrationSchema.index({ eventId: 1, status: 1 });
 registrationSchema.index({ eventId: 1, holderEmail: 1 });
 registrationSchema.index({ ownerUserId: 1 });
-registrationSchema.index({ ownerGuestId: 1 });
 
 const Registration = mongoose.model<IRegistration>(
   'Registration',

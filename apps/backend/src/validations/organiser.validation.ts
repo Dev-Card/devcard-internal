@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-const emailRegex = /^(?!\.)(?!.*\.\.)[a-z0-9._%+-]{1,64}(?<!\.)@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/
+export const emailRegex = /^(?!\.)(?!.*\.\.)[a-z0-9._%+-]{1,64}(?<!\.)@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/
 const passwordRegex = /^(?=\S{8,128}$)(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).*$/
-const nameRegex = /^[A-Za-z0-9][A-Za-z0-9 .,'&()-]*$/
+export const nameRegex = /^[A-Za-z0-9][A-Za-z0-9 .,'&()-]*$/
 
 const registerSchema = z.object({
   email: z
