@@ -1,5 +1,5 @@
 import mongoose, {Schema, type Document, type Types } from 'mongoose';
-import { EventCategory, EventStatus, RegistrationMode } from './types';
+import { EventCategory, EventStatus, EventVisibility, RegistrationMode } from './types';
 
 //Need to add registrations model , Approved,Tickets sold 
 export interface IEvent extends Document {
@@ -45,6 +45,24 @@ export interface IEvent extends Document {
   registrationForm : Types.ObjectId;
   registrations : Types.ObjectId
   workshops : Types.ObjectId[]
+  visibility: EventVisibility
+
+  customDomain: string; 
+  locale: string; 
+  website: {
+    theme: {
+      primaryColor: string;
+      backgroundColor: string;
+      fontFamily: string;
+    };
+    sections: {
+      type: string;
+      label: string;
+      enabled: boolean;
+      order: number;
+    }[];
+    lastPublishedAt?: Date | null;
+  };
 }
 
 const eventSchema = new Schema<IEvent>(
@@ -120,12 +138,29 @@ const eventSchema = new Schema<IEvent>(
       enum: Object.values(RegistrationMode),
       default: RegistrationMode.OPEN,
     },
+    visibility: {
+      type: String,
+      enum: Object.values(EventVisibility),
+      default: EventVisibility.PUBLIC,
+    },
 
     capacity: {
       type: Number,
       required: true,
       min: 1
     },
+
+    customDomain: {
+      type: String, 
+      required: true, 
+      default: null
+    }, 
+    locale:  {
+      type: String, 
+      required: true, 
+      default: 'en-IN',
+      trim: true
+    }, 
 
     registeredCount: {
       type: Number,
@@ -200,6 +235,47 @@ const eventSchema = new Schema<IEvent>(
       ref: 'Workshop',
       default: [],
     },
+    website: {
+      theme: {
+        primaryColor: {
+          type: String,
+          default: '#2563EB',
+        },
+        backgroundColor: {
+          type: String,
+          default: '#FFFFFF',
+        },
+        fontFamily: {
+          type: String,
+          default: 'Inter',
+        },
+      },
+      sections: [
+        {
+          type: {
+            type: String,
+            required: true,
+          },
+          label: {
+            type: String,
+            required: true,
+          },
+          enabled: {
+            type: Boolean,
+            default: true,
+          },
+          order: {
+            type: Number,
+            required: true,
+          },
+        },
+      ],
+      lastPublishedAt: {
+        type: Date,
+        default: null,
+      },
+    },
+
   },
   {
     timestamps: true,

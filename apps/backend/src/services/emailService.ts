@@ -8,6 +8,12 @@ interface VerificationEmailData {
   verificationToken: string;
 }
 
+interface EventCancellationEmailData {
+  email: string;
+  attendeeName: string;
+  eventName: string;
+}
+
 const transporter = nodemailer.createTransport({
   host: config.smtp_host,
   port: config.smtp_port,
@@ -137,4 +143,91 @@ function escapeHtml(value: string): string {
 
     return entities[char];
   });
+}
+
+export async function sendEventCancellationEmail({
+  email,
+  attendeeName,
+  eventName,
+}: EventCancellationEmailData): Promise<void> {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Event Cancelled</title>
+      </head>
+
+      <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
+
+        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding:40px 16px;">
+
+              <table width="100%" cellpadding="0" cellspacing="0"
+                border="0"
+                style="max-width:520px;background:#ffffff;border-radius:10px;">
+
+                <tr>
+                  <td style="padding:40px 32px;text-align:center;">
+
+                    <h1 style="color:#18181b;font-size:24px;">
+                      Event Cancelled
+                    </h1>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Hello ${escapeHtml(attendeeName)},
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      We regret to inform you that the following event has been cancelled:
+                    </p>
+
+                    <h2 style="color:#18181b;font-size:20px;">
+                      ${escapeHtml(eventName)}
+                    </h2>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      We apologize for any inconvenience this may cause.
+                      Thank you for your interest and understanding.
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      If you made a payment for this event, any applicable
+                      refund will be processed according to the event's
+                      refund policy.
+                    </p>
+
+                    <hr style="border:0;border-top:1px solid #e4e4e7;margin:30px 0;" />
+
+                    <p style="color:#a1a1aa;font-size:12px;">
+                      This is an automated notification regarding the cancellation
+                      of an event you registered for.
+                    </p>
+
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+        </table>
+
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject: `Event Cancelled: ${eventName}`,
+      html,
+      text: `Hello ${attendeeName}, the event "${eventName}" has been cancelled. We apologize for any inconvenience. If you made a payment, any applicable refund will be processed according to the event's refund policy.`,
+    });
+  } catch (error) {
+    logger.error('Failed to send event cancellation email');
+    throw error;
+  }
 }

@@ -2,7 +2,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { authenticateOrganizer } from '../utils/authenticateOrganizer';
 import { handleDbError } from '../utils/error.util';
 import { logger } from '../utils/logger';
-import { getEventsQuerySchema, slugSchema, registrationBodySchema , workshopRegistrationParamsSchema, waitlistBodySchema } from '../validations/event.validation';
+import { 
+  getEventsQuerySchema,
+  slugSchema,
+  registrationBodySchema ,
+  workshopRegistrationParamsSchema,
+  waitlistBodySchema,
+  eventIdSchema,
+  updateEventSettingsSchema, 
+  eventWebsiteSchema
+ } from '../validations/event.validation';
 import mongoose from 'mongoose'
 import Event from '../models/event.models';
 import { EventStatus, RegistrationMode, RegistrationStatus } from '../models/types';
@@ -11,6 +20,7 @@ import Registration from '../models/registration.model';
 import { Organizer } from '../models/organiser.model';
 import Workshop from '../models/workshop.model';
 import WorkshopRegistration from '../models/workshopRegistration.model';
+import { sendEventCancellationEmail } from '../services/emailService';
 
 interface OrganizerEventFilters {
   search?: string;
@@ -32,8 +42,7 @@ const excludedStatuses: EventStatus[] = [
   EventStatus.COMPLETED,
 ];
 
-
-export async function eventRoutes(
+export async function eventPublicRoutes(
   app: FastifyInstance,
 ): Promise<void> {
   app.get('/all', async(request: FastifyRequest, reply: FastifyReply) => {
@@ -814,4 +823,471 @@ export async function eventRoutes(
       handleDbError(error, request, reply)
     }
   })
+}
+
+export async function eventRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/:eventId', async(request: FastifyRequest, reply: FastifyReply) => {
+      try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId); 
+      if(!event){
+        logger.warn('No event found',{
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        })
+
+        return reply.status(404).send({
+          success: false, 
+          message: 'Event not found', 
+        })
+      }
+      return reply.status(200).send({
+        success: true, 
+        message: "Event fetched",
+        event
+      })
+      } catch (error) {
+        handleDbError(error, request, reply)
+      }
+  })
+
+  app.post('/:eventId/publish', async(request: FastifyRequest, reply: FastifyReply) => {
+      try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId); 
+
+      if(!event){
+        logger.warn('No event found',{
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        })
+
+        return reply.status(404).send({
+          success: false, 
+          message: 'Event not found', 
+        })
+      }
+
+      const missingFields: string[] = [];
+
+      if (!event.name) missingFields.push('name');
+      if (!event.category) missingFields.push('category');
+      if (!event.about) missingFields.push('about');
+      if (!event.startsAt) missingFields.push('startsAt');
+      if (!event.endsAt) missingFields.push('endsAt');
+      if(!event.slug) missingFields.push('slug')
+
+      if (missingFields.length > 0) {
+        return reply.status(400).send({
+          success: false,
+          message: 'Event page is incomplete',
+          missingFields,
+        });
+      }
+
+        
+      if (!event.registrationForm) {
+        logger.error('Registration form is not configured', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        })
+        return reply.status(400).send({
+          success: false,
+          message: 'Registration form is not configured',
+        });
+      }
+
+
+      const registrationForm = await RegistrationForm.findById(
+        event.registrationForm,
+      );
+
+      if (!registrationForm || registrationForm.fields.length === 0) {
+        logger.error('Registration form is incomplete', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        })
+        return reply.status(400).send({
+          success: false,
+          message: 'Registration form is incomplete',
+        });
+      }
+
+      event.status = EventStatus.PUBLISHED;
+      await event.save();
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event published successfully',
+        event,
+      });
+
+      } catch (error) {
+        handleDbError(error, request, reply)
+      }
+  })
+
+  app.post('/:eventId/cancel', async(request: FastifyRequest, reply: FastifyReply) => {
+      try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId); 
+
+      if(!event){
+        logger.warn('No event found',{
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        })
+
+        return reply.status(404).send({
+          success: false, 
+          message: 'Event not found', 
+        })
+      }
+
+
+      if(event.status === EventStatus.CANCELLED){
+        logger.warn('Event is already cancelled',{
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 409,
+        })
+
+        return reply.status(409).send({
+          success: false, 
+          message: 'Event is already cancelled', 
+        })
+      }
+
+      event.status = EventStatus.CANCELLED;
+      await event.save();
+
+      const registrations = await Registration.find({
+        eventId: event._id,
+        status: RegistrationStatus.CONFIRMED,
+      });
+
+      const emailResults = await Promise.allSettled(
+        registrations.map((r) =>
+          sendEventCancellationEmail({
+            email: r.holderEmail,
+            attendeeName: r.holderName,
+            eventName: event.name,
+          })
+        )
+      );
+      //TODO: Add payments refund
+      const failedEmails = emailResults.filter(
+        (result) => result.status === 'rejected'
+      );
+
+      if (failedEmails.length > 0) {
+        logger.error(`${failedEmails.length} cancellation emails failed`);
+        //TODO: Add a retry later
+      }
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event Cancelled',
+      });
+
+      } catch (error) {
+        handleDbError(error, request, reply)
+      }
+  })
+
+  app.get('/:eventId/settings', async(request: FastifyRequest, reply: FastifyReply) => {
+      try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId); 
+
+      if(!event){
+        logger.warn('No event found',{
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        })
+
+        return reply.status(404).send({
+          success: false, 
+          message: 'Event not found', 
+        })
+      }
+      const eventSettings = {
+        eventId: event._id, 
+        visibility: event.visibility, 
+        registrationMode: event.registrationMode, 
+        capacity: event.capacity, 
+        timezone: event.timezone, 
+        locale: event.locale,
+        customDomain: event.customDomain
+      }
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event settings fetched',
+        eventSettings,
+      });
+
+      } catch (error) {
+        handleDbError(error, request, reply)
+      }
+  })
+
+  app.patch('/:eventId/settings', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: 'Invalid event ID',
+          error: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = updateEventSettingsSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Event settings validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: 'Invalid event settings',
+          error: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsedParams.data.eventId);
+
+      if (!event) {
+        logger.warn('Event not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      Object.assign(event, parsedBody.data);
+      await event.save();
+
+      const eventSettings = {
+        eventId: event._id,
+        visibility: event.visibility,
+        registrationMode: event.registrationMode,
+        capacity: event.capacity,
+        timezone: event.timezone,
+        locale: event.locale,
+        customDomain: event.customDomain,
+      };
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event settings updated',
+        eventSettings,
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/website', async(request: FastifyRequest, reply: FastifyReply) => {
+      try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId); 
+
+      if(!event){
+        logger.warn('No event found',{
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        })
+
+        return reply.status(404).send({
+          success: false, 
+          message: 'Event not found', 
+        })
+      }
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event published successfully',
+        website: event.website,
+      });
+
+      } catch (error) {
+        handleDbError(error, request, reply)
+      }
+  })
+
+  app.patch('/:eventId/website', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const parsedBody = eventWebsiteSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Website configuration validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      event.website = {
+        ...parsedBody.data,
+        lastPublishedAt: event.website?.lastPublishedAt ?? null,
+      };
+      await event.save();
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event website configuration updated successfully',
+        website: {
+          eventId: event._id,
+          ...event.website,
+        },
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
 }

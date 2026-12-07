@@ -4,7 +4,6 @@ import { RegistrationStatus } from './types';
 export interface IRegistration extends Document {
   eventId: Types.ObjectId;
   ownerUserId?: Types.ObjectId;
-
   status: RegistrationStatus;
   participantCategory: string;
   answers: Record<string, unknown>;

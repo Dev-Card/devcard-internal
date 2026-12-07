@@ -59,6 +59,12 @@ export enum EventCategory {
   SPORTS = 'SPORTS',
 }
 
+export enum EventVisibility {
+  PUBLIC = 'PUBLIC',
+  PRIVATE = 'PRIVATE',
+  UNLISTED = 'UNLISTED',
+}
+
 export enum EventStatus {
   DRAFT = 'DRAFT',
   PUBLISHED = 'PUBLISHED',

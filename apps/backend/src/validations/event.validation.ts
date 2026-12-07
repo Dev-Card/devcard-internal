@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { EventCategory } from "../models/types";
+import { EventCategory , EventVisibility, RegistrationMode} from "../models/types";
 import { emailRegex, nameRegex } from "./organiser.validation";
+import mongoose from "mongoose";
 
 const getEventsQuerySchema = z.strictObject({
   search: z.string().trim().min(1).max(100).optional(),
@@ -25,14 +26,12 @@ const slugSchema = z.strictObject({
     ),
 });
 
-
 const registrationBodySchema = z.strictObject({
   answers: z.record(
     z.string(),
     z.union([z.string(), z.boolean()])
   ),
 });
-
 
 const workshopRegistrationParamsSchema = z.strictObject({
   slug: z
@@ -44,9 +43,10 @@ const workshopRegistrationParamsSchema = z.strictObject({
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
       'Invalid slug format'
     ),
-  workshopId: z
-    .string()
-    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid workshop ID'),
+  workshopId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
 });
 
 const waitlistBodySchema = z.strictObject({
@@ -65,4 +65,49 @@ const waitlistBodySchema = z.strictObject({
     .regex(emailRegex, 'Enter a valid email address'),
 });
 
-export {getEventsQuerySchema , slugSchema, registrationBodySchema, workshopRegistrationParamsSchema, waitlistBodySchema}
+const eventIdSchema = z.strictObject({
+ eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+});
+
+const updateEventSettingsSchema = z.object({
+  visibility: z.nativeEnum(EventVisibility).optional(),
+  registrationMode: z.nativeEnum(RegistrationMode).optional(),
+  capacity: z.number().int().positive().optional(),
+  timezone: z.string().min(1).optional(),
+  locale: z.string().min(2).optional(),
+  customDomain: z.string().nullable().optional(),
+}).strict().refine(
+  (data) => Object.keys(data).length > 0,
+  { message: 'At least one setting must be provided' }
+);
+
+const eventWebsiteSchema = z.object({
+  theme: z.object({
+    primaryColor: z.string().min(1),
+    backgroundColor: z.string().min(1),
+    fontFamily: z.string().min(1),
+  }).strict(),
+
+  sections: z.array(
+    z.object({
+      type: z.string().min(1),
+      label: z.string().min(1),
+      enabled: z.boolean(),
+      order: z.number().int().nonnegative(),
+    }).strict()
+  ),
+}).strict();
+
+export {
+  getEventsQuerySchema 
+  ,slugSchema,
+  registrationBodySchema,
+  workshopRegistrationParamsSchema,
+  waitlistBodySchema,
+  eventIdSchema,
+  updateEventSettingsSchema,
+  eventWebsiteSchema
+}
