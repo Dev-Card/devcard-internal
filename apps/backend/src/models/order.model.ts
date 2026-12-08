@@ -15,6 +15,7 @@ export interface IOrder extends Document {
   buyerUserId?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
+  items: Types.ObjectId[];
 }
 
 const orderSchema = new Schema<IOrder>(
@@ -29,6 +30,10 @@ const orderSchema = new Schema<IOrder>(
       required: true,
       unique: true,
     },
+    items: [{
+      type: Schema.Types.ObjectId,
+      ref: 'OrderItem',
+    }],
     status: {
       type: String,
       enum: Object.values(OrderStatus),

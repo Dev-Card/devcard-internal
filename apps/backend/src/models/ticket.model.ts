@@ -11,6 +11,7 @@ export interface ITicket extends Document {
   qrTokenHash: string;
   qrTokenEncrypted: string;
   holderName: string;
+  holderEmail: string; 
   issuedAt: Date;
   checkedInAt?: Date;
   revokedAt?: Date;
@@ -58,6 +59,10 @@ const ticketSchema = new Schema<ITicket>(
       required: true,
     },
     holderName: {
+      type: String,
+      required: true,
+    },
+    holderEmail: {
       type: String,
       required: true,
     },

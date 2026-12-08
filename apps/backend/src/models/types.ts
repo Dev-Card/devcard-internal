@@ -136,3 +136,13 @@ export enum WaitlistStatus {
   DECLINED = 'DECLINED',
   EXPIRED = 'EXPIRED',
 }
+
+export enum CheckInStatus {
+  NOT_CHECKED_IN = 'NOT_CHECKED_IN',
+  CHECKED_IN = 'CHECKED_IN',
+}
+
+export enum TicketTypeVisibility {
+  PUBLIC = 'PUBLIC',
+  PRIVATE = 'PRIVATE',
+}

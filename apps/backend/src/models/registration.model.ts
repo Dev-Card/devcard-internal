@@ -1,5 +1,11 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
-import { RegistrationStatus } from './types';
+import { CheckInStatus, RegistrationStatus } from './types';
+
+export interface IAttendeeNote {
+  body: string;
+  createdBy: Types.ObjectId;
+  createdAt: Date;
+}
 
 export interface IRegistration extends Document {
   eventId: Types.ObjectId;
@@ -17,6 +23,10 @@ export interface IRegistration extends Document {
 
   createdAt: Date;
   updatedAt: Date;
+  ticketNumber: String;
+  ticketId: Types.ObjectId
+  checkInStatus: CheckInStatus
+  notes: IAttendeeNote[];
 }
 
 const registrationSchema = new Schema<IRegistration>(
@@ -40,6 +50,14 @@ const registrationSchema = new Schema<IRegistration>(
     participantCategory: {
       type: String,
       default: 'Attendee',
+    },
+    ticketNumber: {
+      type: String,
+      default: null, 
+    },
+    ticketId: {
+      type: Schema.Types.ObjectId,
+      ref: "Ticket"
     },
     answers: {
       type: Schema.Types.Mixed,
@@ -69,6 +87,30 @@ const registrationSchema = new Schema<IRegistration>(
       type: String,
       default: 'FREE',
     },
+    checkInStatus: {
+      type: String,
+      enum: Object.values(CheckInStatus),
+      default: CheckInStatus.NOT_CHECKED_IN,
+      required: true,
+    },
+    notes: [
+      {
+        body: {
+          type: String,
+          required: true,
+          trim: true,
+        },
+        createdBy: {
+          type: Schema.Types.ObjectId,
+          ref: 'OrganizerProfile',
+          required: true,
+        },
+        createdAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
   },
   {
     timestamps: true,

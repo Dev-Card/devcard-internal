@@ -10,17 +10,32 @@ import {
   waitlistBodySchema,
   eventIdSchema,
   updateEventSettingsSchema, 
-  eventWebsiteSchema
+  registrationFormSchema,
+  attendeeQuerySchema,
+  reqistrationIdAndEventIdSchema,
+  attendeeNoteSchema,
+  bulkAttendeeSchema,
+  createTicketTypeSchema,
+  eventIdAndTicketIdSchema,
+  updateTicketTypeSchema
  } from '../validations/event.validation';
 import mongoose from 'mongoose'
+import { Types } from 'mongoose';
 import Event from '../models/event.models';
-import { EventStatus, RegistrationMode, RegistrationStatus } from '../models/types';
+import { EventStatus, RegistrationMode, RegistrationStatus , TicketStatus} from '../models/types';
 import RegistrationForm from '../models/registrationForm.model';
 import Registration from '../models/registration.model';
 import { Organizer } from '../models/organiser.model';
 import Workshop from '../models/workshop.model';
 import WorkshopRegistration from '../models/workshopRegistration.model';
-import { sendEventCancellationEmail } from '../services/emailService';
+import Order from '../models/order.model';
+import { sendEventCancellationEmail, sendTicketEmail, sendRegistrationCancellationEmail , sendTicketRevokedEmail, sendReisueEmail} from '../services/emailService';
+import Ticket from '../models/ticket.model';
+import crypto from 'node:crypto';
+import QRCode from 'qrcode';
+import { encryptToken } from '../utils/encryption';
+import config from '../config';
+import TicketType from '../models/ticket-type.model';
 
 interface OrganizerEventFilters {
   search?: string;
@@ -41,6 +56,20 @@ const excludedStatuses: EventStatus[] = [
   EventStatus.CANCELLED,
   EventStatus.COMPLETED,
 ];
+
+interface Results{
+  registrationId: Types.ObjectId;
+  success: boolean;
+  message: string;
+}
+
+const generateTicketNumber = () => {
+  return `LMQ-${new Date().getFullYear()}-${
+  crypto
+  .randomBytes(5)
+  .toString('hex')
+  .toUpperCase()}`;
+}
 
 export async function eventPublicRoutes(
   app: FastifyInstance,
@@ -1222,7 +1251,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       }
   })
 
-  app.patch('/:eventId/website', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.get('/:eventId/registration-form', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const parsed = eventIdSchema.safeParse(request.params);
 
@@ -1240,7 +1269,380 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      const parsedBody = eventWebsiteSchema.safeParse(request.body);
+      const event = await Event.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const registrationForm = await RegistrationForm.findById(event.registrationForm._id)
+
+      if(!registrationForm){
+        logger.warn('Registration form not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Registration form not found',
+        });
+      }
+
+      return reply.status(200).send({
+        success: false, 
+        message: "Registration form fetched",
+        registrationForm
+      })
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.patch('/:eventId/registration-form', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const parsedBody = registrationFormSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Registration configuration validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const registrationForm = await RegistrationForm.findById(event.registrationForm._id); 
+
+      if(!registrationForm){
+        logger.warn('Registration form not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Registration form not found',
+        });
+      }
+
+      Object.assign(registrationForm, parsedBody.data)
+      await event.save();
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Registration updated successfully',
+        registrationForm
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/attendees', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedQuery = attendeeQuerySchema.safeParse(request.query);
+
+      if (!parsedQuery.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedQuery.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedQuery.error.flatten(),
+        });
+      }
+
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const { search, status, checkInStatus, category, limit } = parsedQuery.data;
+
+      const filter: Record<string, any> = {
+        eventId:  parsedParams.data.eventId,
+      };
+
+      if (status) {
+        filter.status = status;
+      }
+
+      if (checkInStatus) {
+        filter.checkInStatus = checkInStatus;
+      }
+
+      if (category) {
+        filter.participantCategory = category;
+      }
+
+      if (search) {
+        filter.$or = [
+          { holderName: { $regex: search, $options: 'i' } },
+          { holderEmail: { $regex: search, $options: 'i' } },
+        ];
+      }
+
+      const registrations = await Registration.find(filter)
+        .sort({ createdAt: -1 })
+        .limit(limit);
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event website configuration updated successfully',
+        data: {
+          attendees: registrations.map((registration) => ({
+            registrationId: registration._id,
+            name: registration.holderName,
+            email: registration.holderEmail,
+            phone: registration.phone,
+            institution: registration.institution,
+            jobTitle: registration.jobTitle,
+            category: registration.participantCategory,
+            registrationStatus: registration.status,
+            paymentStatus: registration.paymentStatus,
+            checkInStatus: registration.checkInStatus,
+            registeredAt: registration.createdAt,
+            ticketNumber: registration.ticketNumber,
+            ticketId: registration.ticketId,
+            answers: registration.answers,
+            notes: registration.notes,
+          })),
+        },
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/attendees/:registrationId', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = reqistrationIdAndEventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+      const registration = await Registration.findOne({
+        _id: parsed.data.registrationId, 
+        eventId: parsed.data.eventId, 
+      });
+
+      if (!registration) {
+        logger.warn('No registration found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event registration found',
+        });
+      }
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Event website configuration updated successfully',
+        data: {
+          registrationId: registration._id,
+          name: registration.holderName,
+          email: registration.holderEmail,
+          phone: registration.phone,
+          institution: registration.institution,
+          jobTitle: registration.jobTitle,
+          category: registration.participantCategory,
+          registrationStatus: registration.status,
+          paymentStatus: registration.paymentStatus,
+          checkInStatus: registration.checkInStatus,
+          registeredAt: registration.createdAt,
+          ticketNumber: registration.ticketNumber,
+          ticketId: registration.ticketId,
+          answers: registration.answers,
+          notes: registration.notes,
+        }
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/attendees/:registrationId/notes', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = reqistrationIdAndEventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const parsedBody = attendeeNoteSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Notes configuration validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Registration.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+
+      const registration = await Registration.findById(parsed.data.registrationId); 
+      if (!registration) {
+        logger.warn('No registration found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'registration not found',
+        });
+      }
+
+      registration.notes.push({
+        body: parsedBody.data.body,
+        createdBy: new Types.ObjectId(request.organizer.id),
+        createdAt: new Date(),
+      });
+      await registration.save();
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Registration configuration updated successfully',
+        registration
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/attendees/bulk', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const parsedBody = bulkAttendeeSchema.safeParse(request.body);
 
       if (!parsedBody.success) {
         logger.warn('Website configuration validation failed', {
@@ -1271,20 +1673,1092 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      event.website = {
-        ...parsedBody.data,
-        lastPublishedAt: event.website?.lastPublishedAt ?? null,
-      };
-      await event.save();
+      if (event.status === EventStatus.CANCELLED) {
+        logger.warn('Cannot perform bulk action on a cancelled event', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 409,
+        });
 
+        return reply.code(409).send({
+          success: false,
+          message: 'Cannot perform this action because the event is cancelled.',
+        });
+      }
+
+      if (event.status === EventStatus.COMPLETED) {
+        logger.warn('Cannot perform bulk action on a completed event', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 409,
+        });
+
+        return reply.code(409).send({
+          success: false,
+          message: 'Cannot perform this action because the event is already completed.',
+        });
+      }
+
+      if (event.status === EventStatus.DRAFT) {
+        logger.warn('Cannot perform bulk action on a draft event', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 409,
+        });
+
+        return reply.code(409).send({
+          success: false,
+          message: 'Cannot perform this action because the event is not published.',
+        });
+      }
+
+      const registrations = await Registration.find({
+        _id: { $in: parsedBody.data.registrationIds },
+        eventId: event._id,
+      });
+
+      const foundIds = new Set(
+        registrations.map((registration) => registration._id.toString())
+      );
+      
+      const results: Results[] = [];
+
+      const missingIds = parsedBody.data.registrationIds.filter((id) => !foundIds.has(id));
+      missingIds.forEach((id) => {
+        results.push({
+          registrationId: new Types.ObjectId(id),
+          success: false,
+          message: 'Registration not found.',
+        })
+      })
+
+      for (const registration of registrations) {
+        let allowed = false;
+
+        if (parsedBody.data.action === 'approve') {
+          allowed =
+            registration.status === RegistrationStatus.PENDING ||
+            registration.status === RegistrationStatus.WAITLISTED;
+        } else if (parsedBody.data.action === 'reject') {
+          allowed =
+            registration.status === RegistrationStatus.PENDING ||
+            registration.status === RegistrationStatus.WAITLISTED;
+        } else if (parsedBody.data.action === 'cancel') {
+          allowed =
+            registration.status === RegistrationStatus.PENDING ||
+            registration.status === RegistrationStatus.CONFIRMED ||
+            registration.status === RegistrationStatus.WAITLISTED;
+        }
+
+        if (!allowed) {
+          results.push({
+            registrationId: registration._id,
+            success: false,
+            message: 'Action is not allowed for the current registration status.',
+          });
+        }
+        if (parsedBody.data.action === 'approve') {
+          registration.status = RegistrationStatus.CONFIRMED;
+        } else if (parsedBody.data.action === 'reject') {
+          registration.status = RegistrationStatus.REJECTED;
+        } else if (parsedBody.data.action === 'cancel') {
+          registration.status = RegistrationStatus.CANCELLED;
+        }
+
+        await registration.save();
+
+        results.push({
+          registrationId: registration._id,
+          success: true,
+          message: `Registration ${parsedBody.data.action}d successfully.`,
+        });
+      }
       return reply.status(200).send({
         success: true,
         message: 'Event website configuration updated successfully',
-        website: {
-          eventId: event._id,
-          ...event.website,
-        },
+        results
       });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/attendees/export', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const registrations = await Registration.find({
+        eventId: event._id, 
+      })
+
+      const answerFields = [
+        ...new Set(
+          registrations.flatMap((registration) =>
+            Object.keys(registration.answers ?? {})
+          )
+        ),
+      ];
+
+      const headers = [
+        'Registration ID',
+        'Name',
+        'Email',
+        'Phone',
+        'Institution',
+        'Job Title',
+        'Category',
+        'Registration Status',
+        'Payment Status',
+        'Check-in Status',
+        'Registered At',
+        ...answerFields,
+      ];
+
+      const rows = registrations.map((registration) => [
+        registration._id.toString(),
+        registration.holderName,
+        registration.holderEmail,
+        registration.phone,
+        registration.institution,
+        registration.jobTitle,
+        registration.participantCategory,
+        registration.status,
+        registration.paymentStatus,
+        registration.checkInStatus,
+        registration.createdAt.toISOString(),
+        ...answerFields.map((field) =>
+          registration.answers?.[field] ?? ''
+        ),
+      ]);
+
+      const escapeCsv = (value: unknown) => {
+        const stringValue = String(value ?? '');
+        return `"${stringValue.replace(/"/g, '""')}"`;
+      };
+
+      const csvContent = [
+        headers.map(escapeCsv).join(','),
+        ...rows.map((row) => row.map(escapeCsv).join(',')),
+      ].join('\n');
+
+      const csvBuffer = Buffer.from(csvContent, 'utf-8');
+
+      //TODO: Need to store these and give download link rather then in memory
+      return reply
+        .header('Content-Type', 'text/csv; charset=utf-8')
+        .header(
+          'Content-Disposition',
+          `attachment; filename="${event.slug}-attendees.csv"`
+        )
+        .send(csvBuffer);
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  //TODO: Have a conversation about this
+  app.post('/:eventId/registrations/:registrationId/approve', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = reqistrationIdAndEventIdSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('Event ID validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findById(parsed.data.eventId);
+
+        if (!event) {
+          logger.warn('No event found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const session = await mongoose.startSession();
+
+        try {
+          await session.withTransaction(async () => {
+            const registration = await Registration.findOne({
+              _id: parsed.data.registrationId,
+              eventId: event._id,
+            }).session(session);
+
+            if (!registration) {
+              throw new Error('REGISTRATION_NOT_FOUND');
+            }
+
+            if (
+              registration.status !== RegistrationStatus.PENDING &&
+              registration.status !== RegistrationStatus.WAITLISTED
+            ) {
+              throw new Error('INVALID_REGISTRATION_STATUS');
+            }
+
+            const updatedEvent = await Event.findOneAndUpdate(
+              {
+                _id: event._id,
+                $expr: {
+                  $lt: ['$registeredCount', '$capacity'],
+                },
+              },
+              {
+                $inc: { registeredCount: 1 },
+              },
+              {
+                new: true,
+                session,
+              }
+            );
+
+            if (!updatedEvent) {
+              throw new Error('EVENT_CAPACITY_FULL');
+            }
+
+            const ticketNum = generateTicketNumber()
+            const qrToken = crypto.randomBytes(32).toString('base64url');
+            const qrTokenHash = crypto
+              .createHash('sha256')
+              .update(qrToken)
+              .digest('hex');
+
+            const qrTokenEncrypted = encryptToken(qrToken);
+            const verificationUrl = `${config.backend_url}/tickets/verify/${qrToken}`;
+            const qrCode = await QRCode.toDataURL(verificationUrl, {
+              errorCorrectionLevel: 'H',
+              width: 400,
+              margin: 2,
+            });
+
+            const ticket = new Ticket({
+              ticketNumber: ticketNum,
+              eventId: event._id,
+              registrationId: registration._id,
+              holderEmail: registration.holderEmail, 
+              ticketTypeName: 'General Admission',
+              status: TicketStatus.ACTIVE,
+              qrTokenHash,
+              qrTokenEncrypted,
+              holderName: registration.holderName,
+              issuedAt: new Date(),
+            });
+
+            await ticket.save({ session });
+            registration.status = RegistrationStatus.CONFIRMED;
+            registration.ticketId = ticket._id;
+            registration.ticketNumber = ticketNum; 
+            await registration.save({ session });
+
+            await sendTicketEmail({
+              email: registration.holderEmail,
+              attendeeName: registration.holderName, 
+              eventName: event.name, 
+              ticketNumber: ticket.ticketNumber, 
+              qrCode: qrCode
+            })
+
+            return reply.status(200).send({
+              success: true, 
+              messaege: "Ticket issued",
+              ticketId: ticket._id
+            })
+          });
+
+        } catch (error) {
+          const message = (error as Error).message;
+
+          if (message === 'REGISTRATION_NOT_FOUND') {
+            logger.warn('No registration found', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 404,
+            });
+
+            return reply.status(404).send({
+              success: false,
+              message: 'Registration not found.',
+            });
+          }
+
+          if (message === 'INVALID_REGISTRATION_STATUS') {
+            logger.warn('Registration cannot be approved in its current status', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 409,
+            });
+
+            return reply.status(409).send({
+              success: false,
+              message: 'This registration cannot be approved in its current status.',
+            });
+          }
+
+          if (message === 'EVENT_CAPACITY_FULL') {
+            logger.warn('Event capacity has been reached', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 409,
+              eventId: event._id,
+            });
+
+            return reply.status(409).send({
+              success: false,
+              message: 'Event has reached its maximum capacity.',
+            });
+          }
+
+          logger.error('Registration approval failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            error: (error as Error).message,
+            stack: (error as Error).stack,
+          });
+
+          return reply.status(500).send({
+            success: false,
+            message: 'Something went wrong. Please try again later.',
+          });
+
+        } finally {
+          await session.endSession();
+        }
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/registrations/:registrationId/reject', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+       const parsed = reqistrationIdAndEventIdSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('Event ID validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findById(parsed.data.eventId);
+
+        if (!event) {
+          logger.warn('No event found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const session = await mongoose.startSession();
+
+        try {
+          await session.withTransaction(async () => {
+            const registration = await Registration.findOne({
+              _id: parsed.data.registrationId,
+              eventId: event._id,
+            }).session(session);
+
+            if (!registration) {
+              throw new Error('REGISTRATION_NOT_FOUND');
+            }
+
+            if (
+              registration.status !== RegistrationStatus.PENDING &&
+              registration.status !== RegistrationStatus.WAITLISTED
+            ) {
+              throw new Error('INVALID_REGISTRATION_STATUS');
+            }
+            registration.status = RegistrationStatus.CANCELLED;
+            await registration.save({ session });
+
+            await sendRegistrationCancellationEmail({
+              email: registration.holderEmail, 
+              attendeeName: registration.holderName, 
+              eventName: event.name
+            })
+
+            return reply.status(200).send({
+              success: true, 
+              message: "Ticket issued",
+            })
+          });
+
+        } catch (error) {
+          const message = (error as Error).message;
+
+          if (message === 'REGISTRATION_NOT_FOUND') {
+            logger.warn('No registration found', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 404,
+            });
+
+            return reply.status(404).send({
+              success: false,
+              message: 'Registration not found.',
+            });
+          }
+
+          if (message === 'INVALID_REGISTRATION_STATUS') {
+            logger.warn('Registration cannot be cancelled in its current status', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 409,
+            });
+
+            return reply.status(409).send({
+              success: false,
+              message: 'This registration cannot be cancelled in its current status.',
+            });
+          }
+
+          logger.error('Registration cancelled failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            error: (error as Error).message,
+            stack: (error as Error).stack,
+          });
+
+          return reply.status(500).send({
+            success: false,
+            message: 'Something went wrong. Please try again later.',
+          });
+
+        } finally {
+          await session.endSession();
+        }
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/ticket-types', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed= eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+
+      const ticketTypes = await TicketType.find({
+        event: parsed.data.eventId
+      })
+
+      if(!ticketTypes){
+        logger.warn('Ticket types does not exist', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Ticket types does not exist',
+        });
+      }
+
+      return reply.status(200).send({
+        success: true, 
+        message: "Ticket types fetched", 
+        data: ticketTypes
+      })
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/ticket-types', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const parsedBody = createTicketTypeSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const ticketType = new TicketType({
+        eventId: parsed.data.eventId,
+        name: parsedBody.data.name,
+        category: parsedBody.data.category,
+        description: parsedBody.data.description,
+        priceMinor: parsedBody.data.priceMinor,
+        quantity: parsedBody.data.quantity,
+        perks: parsedBody.data.perks,
+        visibility: parsedBody.data.visibility,
+        salesStartAt: parsedBody.data.salesStartAt,
+        salesEndAt: parsedBody.data.salesEndAt,
+      });
+
+      await ticketType.save();
+
+      return reply.status(200).send({
+        success: true, 
+        message: "Ticket types fetched", 
+        ticketType
+      })
+
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.patch('/:eventId/ticket-types/:ticketTypeId', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = eventIdAndTicketIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+      
+      const parsedBody = updateTicketTypeSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsed.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const ticketType = await TicketType.findOne({
+        _id: parsed.data.ticketTypeId,
+        eventId: parsed.data.eventId, 
+      })
+
+      if (!ticketType) {
+        logger.warn('No ticketType found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'ticketType not found',
+        });
+      }
+
+      Object.assign(ticketType, parsedBody.data);
+      await ticketType.save();
+
+      return reply.status(200).send({
+        success: true,
+        message: 'ticketType updated',
+        ticketType
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/tickets', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = eventIdAndTicketIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+      
+      const event = await Event.findById(parsed.data.eventId);
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const tickets = await Ticket.find({
+        eventId: parsed.data.eventId
+      })
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Tickets fetched successfully',
+        tickets
+      });
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/tickets/:ticketId/revoke', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+       const parsed = eventIdAndTicketIdSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('Event ID validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findById(parsed.data.eventId);
+
+        if (!event) {
+          logger.warn('No event found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const session = await mongoose.startSession();
+
+        try {
+          await session.withTransaction(async () => {
+            const ticket = await Ticket.findOne({
+              _id: parsed.data.ticketTypeId,
+              eventId: event._id,
+            }).session(session);
+
+            if (!ticket) {
+              throw new Error('TICKET_NOT_FOUND');
+            }
+
+            if (
+              ticket.status !== TicketStatus.ACTIVE
+            ) {
+              throw new Error('INVALID_TICKET_STATUS');
+            }
+            ticket.status = TicketStatus.REVOKED;
+            await ticket.save({ session });
+
+            await sendTicketRevokedEmail({
+              email: ticket.holderEmail, 
+              attendeeName: ticket.holderName, 
+              eventName: event.name,
+              ticketNumber: ticket.ticketNumber
+            })
+
+            return reply.status(200).send({
+              success: true, 
+              message: "Ticket issued",
+            })
+          });
+
+        } catch (error) {
+          const message = (error as Error).message;
+
+          if (message === 'TICKET_NOT_FOUND') {
+            logger.warn('No ticket found', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 404,
+            });
+
+            return reply.status(404).send({
+              success: false,
+              message: 'ticket not found.',
+            });
+          }
+
+          if (message === 'INVALID_TICKET_STATUS') {
+            logger.warn('ticket cannot be revoked in its current status', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 409,
+            });
+
+            return reply.status(409).send({
+              success: false,
+              message: 'This ticket cannot be revoked in its current status.',
+            });
+          }
+
+          logger.error('Ticket revoked failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            error: (error as Error).message,
+            stack: (error as Error).stack,
+          });
+
+          return reply.status(500).send({
+            success: false,
+            message: 'Something went wrong. Please try again later.',
+          });
+
+        } finally {
+          await session.endSession();
+        }
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/tickets/:ticketId/reissue', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+        const parsed = eventIdAndTicketIdSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('Event ID validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findById(parsed.data.eventId);
+
+        if (!event) {
+          logger.warn('No event found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const session = await mongoose.startSession();
+
+        try {
+          await session.withTransaction(async () => {
+            const ticket = await Ticket.findOne({
+              _id: parsed.data.ticketTypeId,
+              eventId: event._id,
+            }).session(session);
+
+            if (!ticket) {
+              throw new Error('TICKET_NOT_FOUND');
+            }
+
+            const registration = await Registration.findById(ticket.registrationId).session(session);
+
+            if (!registration) {
+              return reply.code(404).send({
+                success: false,
+                message: 'Registration not found.',
+              });
+            }
+
+            if (
+              ticket.status !== TicketStatus.ACTIVE
+            ) {
+              throw new Error('INVALID_TICKET_STATUS');
+            }
+
+            const qrToken = crypto.randomBytes(32).toString('base64url');
+            const qrTokenHash = crypto
+              .createHash('sha256')
+              .update(qrToken)
+              .digest('hex');
+
+            const qrTokenEncrypted = encryptToken(qrToken);
+            const verificationUrl = `${config.backend_url}/tickets/verify/${qrToken}`;
+            const qrCode = await QRCode.toDataURL(verificationUrl, {
+              errorCorrectionLevel: 'H',
+              width: 400,
+              margin: 2,
+            });
+            
+            ticket.qrTokenHash  = qrTokenHash
+            ticket.qrTokenEncrypted = qrTokenEncrypted
+            await ticket.save({ session });
+
+            await sendReisueEmail({
+              email: registration.holderEmail,
+              attendeeName: registration.holderName, 
+              eventName: event.name, 
+              ticketNumber: ticket.ticketNumber, 
+              qrCode: qrCode
+            })
+
+            return reply.status(200).send({
+              success: true, 
+              message: "Ticket  re-issued",
+            })
+          });
+
+        } catch (error) {
+          const message = (error as Error).message;
+
+          if (message === 'TICKET_NOT_FOUND') {
+            logger.warn('No ticket found', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 404,
+            });
+
+            return reply.status(404).send({
+              success: false,
+              message: 'ticket not found.',
+            });
+          }
+
+          if (message === 'INVALID_TICKET_STATUS') {
+            logger.warn('ticket cannot be revoked in its current status', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 409,
+            });
+
+            return reply.status(409).send({
+              success: false,
+              message: 'This ticket cannot be revoked in its current status.',
+            });
+          }
+
+          logger.error('Ticket revoked failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            error: (error as Error).message,
+            stack: (error as Error).stack,
+          });
+
+          return reply.status(500).send({
+            success: false,
+            message: 'Something went wrong. Please try again later.',
+          });
+
+        } finally {
+          await session.endSession();
+        }
+
+    } catch (error) {
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/orders', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+     const parsed = eventIdSchema.safeParse(request.params);
+
+      if (!parsed.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.flatten(),
+        });
+      }
+      
+      const event = await Event.findById(parsed.data.eventId);
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+
+      const orders = await Order.find({
+        eventId: parsed.data.eventId
+      }).populate('items')
+
+      return reply.status(200).send({
+        success: true, 
+        message: "Order fetched", 
+        orders
+      })
 
     } catch (error) {
       handleDbError(error, request, reply);

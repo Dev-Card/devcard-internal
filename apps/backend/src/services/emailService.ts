@@ -14,6 +14,33 @@ interface EventCancellationEmailData {
   eventName: string;
 }
 
+interface TicketEmailData {
+  email: string;
+  attendeeName: string;
+  eventName: string;
+  ticketNumber: string;
+  qrCode: string;
+}
+
+interface RegistrationCancellationEmailData {
+  email: string;
+  attendeeName: string;
+  eventName: string;
+}
+
+interface RegistrationCancellationEmailData {
+  email: string;
+  attendeeName: string;
+  eventName: string;
+}
+
+interface TicketRevokedEmailData {
+  email: string;
+  attendeeName: string;
+  eventName: string;
+  ticketNumber: string;
+}
+
 const transporter = nodemailer.createTransport({
   host: config.smtp_host,
   port: config.smtp_port,
@@ -228,6 +255,408 @@ export async function sendEventCancellationEmail({
     });
   } catch (error) {
     logger.error('Failed to send event cancellation email');
+    throw error;
+  }
+}
+
+export async function sendTicketEmail({
+  email,
+  attendeeName,
+  eventName,
+  ticketNumber,
+  qrCode,
+}: TicketEmailData): Promise<void> {
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Your Event Ticket</title>
+      </head>
+
+      <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
+
+        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding:40px 16px;">
+
+              <table width="100%" cellpadding="0" cellspacing="0"
+                border="0"
+                style="max-width:520px;background:#ffffff;border-radius:12px;">
+
+                <tr>
+                  <td style="padding:40px 32px;text-align:center;">
+
+                    <h1 style="color:#18181b;font-size:26px;">
+                      Your Ticket is Confirmed!
+                    </h1>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Hello ${escapeHtml(attendeeName)},
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Your registration for the following event has been confirmed.
+                    </p>
+
+                    <h2 style="color:#18181b;font-size:21px;">
+                      ${escapeHtml(eventName)}
+                    </h2>
+
+                    <div style="background:#f4f4f5;border-radius:8px;padding:16px;margin:24px 0;">
+                      <p style="color:#71717a;font-size:12px;margin:0 0 8px;">
+                        TICKET NUMBER
+                      </p>
+
+                      <h3 style="color:#18181b;font-size:18px;margin:0;">
+                        ${escapeHtml(ticketNumber)}
+                      </h3>
+                    </div>
+
+                    <h3 style="color:#18181b;font-size:17px;">
+                      Your Entry QR Code
+                    </h3>
+
+                    <p style="color:#52525b;font-size:14px;line-height:22px;">
+                      Present this QR code at the event entrance for verification.
+                    </p>
+
+                    <img
+                      src="${qrCode}"
+                      alt="Your event ticket QR code"
+                      width="240"
+                      height="240"
+                      style="display:block;margin:20px auto;max-width:100%;"
+                    />
+
+                    <p style="color:#71717a;font-size:13px;line-height:21px;">
+                      Keep this QR code private. It is your unique entry credential.
+                      Do not share it with anyone else.
+                    </p>
+
+                    <hr style="border:0;border-top:1px solid #e4e4e7;margin:30px 0;" />
+
+                    <p style="color:#a1a1aa;font-size:12px;line-height:20px;">
+                      This is an automated ticket confirmation email.
+                      Please keep this email until the event is over.
+                    </p>
+
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+        </table>
+
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject: `Your Ticket: ${eventName}`,
+      html,
+      text: `
+          Hello ${attendeeName},
+
+          Your registration for ${eventName} has been confirmed.
+
+          Ticket Number: ${ticketNumber}
+
+          Present your QR code at the event entrance.
+      `,
+    });
+
+  } catch (error) {
+    logger.error('Failed to send ticket confirmation email', {
+      email,
+      ticketNumber,
+      error,
+    });
+
+    throw error;
+  }
+}
+
+export async function sendRegistrationCancellationEmail({
+  email,
+  attendeeName,
+  eventName,
+}: RegistrationCancellationEmailData): Promise<void> {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Registration Cancelled</title>
+      </head>
+
+      <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
+
+        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding:40px 16px;">
+
+              <table width="100%" cellpadding="0" cellspacing="0"
+                border="0"
+                style="max-width:520px;background:#ffffff;border-radius:10px;">
+
+                <tr>
+                  <td style="padding:40px 32px;text-align:center;">
+
+                    <h1 style="color:#18181b;font-size:24px;">
+                      Registration Cancelled
+                    </h1>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Hello ${escapeHtml(attendeeName)},
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      We regret to inform you that your registration
+                      for the following event has been cancelled:
+                    </p>
+
+                    <h2 style="color:#18181b;font-size:20px;">
+                      ${escapeHtml(eventName)}
+                    </h2>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Your registration is no longer active, and you
+                      will no longer be able to use it to enter this event.
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      If you have any questions regarding this cancellation,
+                      please contact the event organizer.
+                    </p>
+
+                    <hr style="border:0;border-top:1px solid #e4e4e7;margin:30px 0;" />
+
+                    <p style="color:#a1a1aa;font-size:12px;line-height:20px;">
+                      This is an automated notification regarding
+                      your event registration.
+                    </p>
+
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+        </table>
+
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject: `Registration Cancelled: ${eventName}`,
+      html,
+      text: `
+Hello ${attendeeName},
+
+Your registration for "${eventName}" has been cancelled.
+
+Your registration is no longer active, and you will no longer
+be able to use it to enter this event.
+
+If you have any questions regarding this cancellation,
+please contact the event organizer.
+      `,
+    });
+  } catch (error) {
+    logger.error('Failed to send registration cancellation email', {
+      email,
+      eventName,
+      error,
+    });
+
+    throw error;
+  }
+}
+
+export const sendTicketRevokedEmail = async ({
+  email,
+  attendeeName,
+  eventName,
+  ticketNumber,
+}: TicketRevokedEmailData) => {
+  try {
+    await transporter.sendMail({
+      from: config.smtp_user,
+      to: email,
+      subject: `Ticket Revoked - ${eventName}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body>
+            <h2>Your ticket has been revoked</h2>
+
+            <p>Hello ${escapeHtml(attendeeName)},</p>
+
+            <p>
+              Your ticket for
+              <strong>${escapeHtml(eventName)}</strong>
+              has been revoked.
+            </p>
+
+            <p>
+              <strong>Ticket Number:</strong>
+              ${escapeHtml(ticketNumber)}
+            </p>
+
+            <p>
+              If you have questions regarding this revocation,
+              please contact the event organizer.
+            </p>
+
+            <p>Thank you.</p>
+          </body>
+        </html>
+      `,
+    });
+  } catch (error) {
+    logger.error('Failed to send ticket revocation email', {
+      error,
+      email,
+    });
+    throw error;
+  }
+};
+
+export async function sendReisueEmail({
+  email,
+  attendeeName,
+  eventName,
+  ticketNumber,
+  qrCode,
+}: TicketEmailData): Promise<void> {
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Your Event Ticket</title>
+      </head>
+
+      <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
+
+        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding:40px 16px;">
+
+              <table width="100%" cellpadding="0" cellspacing="0"
+                border="0"
+                style="max-width:520px;background:#ffffff;border-radius:12px;">
+
+                <tr>
+                  <td style="padding:40px 32px;text-align:center;">
+
+                    <h1 style="color:#18181b;font-size:26px;">
+                      Your Ticket is Confirmed!
+                    </h1>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Hello ${escapeHtml(attendeeName)},
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Your registration for the following event has been confirmed.
+                    </p>
+
+                    <h2 style="color:#18181b;font-size:21px;">
+                      ${escapeHtml(eventName)}
+                    </h2>
+
+                    <div style="background:#f4f4f5;border-radius:8px;padding:16px;margin:24px 0;">
+                      <p style="color:#71717a;font-size:12px;margin:0 0 8px;">
+                        TICKET NUMBER
+                      </p>
+
+                      <h3 style="color:#18181b;font-size:18px;margin:0;">
+                        ${escapeHtml(ticketNumber)}
+                      </h3>
+                    </div>
+
+                    <h3 style="color:#18181b;font-size:17px;">
+                      Your Entry QR Code
+                    </h3>
+
+                    <p style="color:#52525b;font-size:14px;line-height:22px;">
+                      Present this QR code at the event entrance for verification.
+                    </p>
+
+                    <img
+                      src="${qrCode}"
+                      alt="Your event ticket QR code"
+                      width="240"
+                      height="240"
+                      style="display:block;margin:20px auto;max-width:100%;"
+                    />
+
+                    <p style="color:#71717a;font-size:13px;line-height:21px;">
+                      Keep this QR code private. It is your unique entry credential.
+                      Do not share it with anyone else.
+                    </p>
+
+                    <hr style="border:0;border-top:1px solid #e4e4e7;margin:30px 0;" />
+
+                    <p style="color:#a1a1aa;font-size:12px;line-height:20px;">
+                      This is an automated ticket confirmation email.
+                      Please keep this email until the event is over.
+                    </p>
+
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+        </table>
+
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject: `Your Ticket: ${eventName}`,
+      html,
+      text: `
+          Hello ${attendeeName},
+
+          Your ticket has been successfully reissued.
+          
+          Ticket Number: ${ticketNumber}
+
+          Please present your new QR code at the event entrance.
+
+          Regards,
+          Event Team
+      `,
+    });
+
+  } catch (error) {
+    logger.error('Failed to send ticket confirmation email', {
+      email,
+      ticketNumber,
+      error,
+    });
+
     throw error;
   }
 }

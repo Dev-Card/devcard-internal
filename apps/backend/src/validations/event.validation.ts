@@ -1,7 +1,15 @@
 import { z } from "zod";
-import { EventCategory , EventVisibility, RegistrationMode} from "../models/types";
+import { 
+  EventCategory ,
+  EventVisibility,
+  RegistrationMode,
+  RegistrationStatus,
+  CheckInStatus,
+  TicketVisibility
+} from "../models/types";
 import { emailRegex, nameRegex } from "./organiser.validation";
 import mongoose from "mongoose";
+import { Types } from "mongoose";
 
 const getEventsQuerySchema = z.strictObject({
   search: z.string().trim().min(1).max(100).optional(),
@@ -101,6 +109,96 @@ const eventWebsiteSchema = z.object({
   ),
 }).strict();
 
+const registrationFormSchema = z.object({
+  fields: z.array(
+    z.object({
+      name: z.string().min(1, 'Field name is required'),
+      label: z.string().min(1, 'Field label is required'),
+      required: z.boolean(),
+      placeholder: z.string(),
+      order: z.number().int().nonnegative(),
+    }).strict()
+  ).min(1, 'At least one field is required'),
+
+  consentLabel: z.string().min(1, 'Consent label is required'),
+}).strict();
+
+const attendeeQuerySchema = z.object({
+  search: z.string().optional(),
+  status: z.nativeEnum(RegistrationStatus).optional(),
+  checkInStatus: z.nativeEnum(CheckInStatus).optional(),
+  category: z.string().optional(),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+}).strict();
+
+const reqistrationIdAndEventIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  registrationId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+const attendeeNoteSchema = z.object({
+  body: z.string()
+    .trim()
+    .min(1, 'Note cannot be empty')
+    .max(1000, 'Note cannot exceed 1000 characters'),
+}).strict();
+
+const bulkAttendeeSchema = z.object({
+  registrationIds: z.array(
+    z.string().refine(
+      (id) => Types.ObjectId.isValid(id),
+      'Invalid registration ID'
+    )
+  ).min(1),
+
+  action: z.enum(['approve', 'reject', 'cancel']),
+}).strict();
+
+
+const createTicketTypeSchema = z.object({
+  name: z.string().trim().min(1),
+  category: z.string().trim().min(1),
+  description: z.string().default(''),
+  priceMinor: z.number().int().min(0),
+  quantity: z.number().int().positive(),
+  perks: z.array(z.string()).default([]),
+  visibility: z.nativeEnum(TicketVisibility),
+  salesStartAt: z.coerce.date().optional(),
+  salesEndAt: z.coerce.date().optional(),
+}).strict();
+
+const eventIdAndTicketIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  ticketTypeId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const updateTicketTypeSchema = z.object({
+  isActive: z.boolean().optional(),
+  name: z.string().trim().min(1).optional(),
+  category: z.string().trim().min(1).optional(),
+  description: z.string().optional(),
+  priceMinor: z.number().int().min(0).optional(),
+  quantity: z.number().int().positive().optional(),
+  perks: z.array(z.string()).optional(),
+  visibility: z.nativeEnum(TicketVisibility).optional(),
+  salesStartAt: z.coerce.date().optional(),
+  salesEndAt: z.coerce.date().optional(),
+}).strict().refine(
+  (data) => Object.keys(data).length > 0,
+  { message: 'At least one field must be provided.' }
+);
+
 export {
   getEventsQuerySchema 
   ,slugSchema,
@@ -109,5 +207,13 @@ export {
   waitlistBodySchema,
   eventIdSchema,
   updateEventSettingsSchema,
-  eventWebsiteSchema
+  eventWebsiteSchema, 
+  registrationFormSchema, 
+  attendeeQuerySchema,
+  reqistrationIdAndEventIdSchema, 
+  attendeeNoteSchema, 
+  bulkAttendeeSchema,
+  createTicketTypeSchema, 
+  eventIdAndTicketIdSchema,
+  updateTicketTypeSchema
 }

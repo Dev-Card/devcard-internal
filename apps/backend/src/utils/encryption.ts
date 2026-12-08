@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import config from '../config';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
@@ -92,3 +93,29 @@ export function hashPin(pin:string): Promise<string> {
 export function comparePin(pin:string, hashedPin: string): Promise<boolean>{
   return bcrypt.compare(pin, hashedPin)
 }
+
+
+export const encryptToken = (token: string): string => {
+  const key = Buffer.from(config.qr_encryption_key, 'hex');
+
+  if (key.length !== 32) {
+    throw new Error('QR encryption key must be 32 bytes');
+  }
+
+  const iv = crypto.randomBytes(12);
+
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+
+  const encrypted = Buffer.concat([
+    cipher.update(token, 'utf8'),
+    cipher.final(),
+  ]);
+
+  const authTag = cipher.getAuthTag();
+
+  return [
+    iv.toString('hex'),
+    authTag.toString('hex'),
+    encrypted.toString('hex'),
+  ].join(':');
+};
