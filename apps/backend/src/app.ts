@@ -16,6 +16,13 @@ import mongoose from 'mongoose';
 import type { AuthenticatedUser } from './types/fastify.js';
 import config from './config/index.js';
 import { eventPublicRoutes, eventRoutes } from './routes/event.js';
+import swagger from '@fastify/swagger';
+import swaggerUI from '@fastify/swagger-ui';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import {securitySchemes, swaggerTransform} from './docs/swagger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -111,6 +118,19 @@ export async function buildApp(): Promise<FastifyInstance> {
     }
   });
 
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  await app.register(swagger, {
+    openapi: {
+      info: { title: 'DevCard API', version: '1.0.0' },
+      servers: [{ url: config.backend_url }], // yours points at the frontend
+      components: { securitySchemes },
+    },
+    transform: swaggerTransform,
+  });
+
+await app.register(swaggerUI, { routePrefix: '/docs' });
   // await app.register(authRoutes, { prefix: '/auth' });
   // await app.register(profileRoutes, { prefix: '/api/profiles' });
   // await app.register(cardRoutes, { prefix: '/api/cards' });
