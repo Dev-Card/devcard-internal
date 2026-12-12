@@ -29,8 +29,8 @@ const OrganizerProfileSchema = new Schema(
         trim: true 
     },
     type: { 
-        type: String,
-        enum: Object.values(OrganizerType),
+      type: String,
+      enum: Object.values(OrganizerType),
     },
     description: { 
         type: String,
@@ -76,7 +76,9 @@ const OrganizerProfileSchema = new Schema(
       unique: true,
       sparse: true,
     },
-    phoneNumber: { type: String, trim: true, default: null },
+    phoneNumber: { type: String, trim: true, default: '' },
+    institution: { type: String, trim: true, default: '' },
+    jobTitle: { type: String, trim: true, default: '' },
     city: { type: String, trim: true, default: null },
     country: { type: String, trim: true, default: null },
     emailVerified: {type: Boolean, default: false, required: true}, 

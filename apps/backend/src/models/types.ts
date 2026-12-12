@@ -1,3 +1,5 @@
+//Organizers Types
+
 export const OrganizerType = {
   COMPANY: "COMPANY",
   STUDENT_CLUB: "STUDENT_CLUB",
@@ -8,6 +10,14 @@ export const OrganizerType = {
 
 export type OrganizerType = (typeof OrganizerType)[keyof typeof OrganizerType];
 
+export const OrganizerStatus = {
+  PENDING: "PENDING",
+  ACTIVE: "ACTIVE",
+  REJECTED: "REJECTED",
+} as const;
+
+export type OrganizerStatus = (typeof OrganizerStatus)[keyof typeof OrganizerStatus];
+
 export const Role = {
   SUPERORGANISER: "SUPERORGANISER",
   ORGANISER: "ORGANISER",
@@ -17,7 +27,9 @@ export const Role = {
 } as const;
 
 export type Role = (typeof Role)[keyof typeof Role];
+//////////////////////////////////////////////////////////////////////////////////////////////////
 
+//Connect Types
 export const CardVisibility = {
   PUBLIC: "PUBLIC",
   UNLISTED: "UNLISTED",
@@ -33,3 +45,184 @@ export const TeamRole = {
 } as const;
 
 export type TeamRole = (typeof TeamRole)[keyof typeof TeamRole];
+
+//////////////////////////////////////////////////////////////////////////////////////////////////
+
+//Events
+export enum EventCategory {
+  CONFERENCE = 'CONFERENCE',
+  MEETUP = 'MEETUP',
+  HACKATHON = 'HACKATHON',
+  WORKSHOP = 'WORKSHOP',
+  NETWORKING = 'NETWORKING',
+  CONCERT = 'CONCERT',
+  SPORTS = 'SPORTS',
+}
+
+export enum EventVisibility {
+  PUBLIC = 'PUBLIC',
+  PRIVATE = 'PRIVATE',
+  UNLISTED = 'UNLISTED',
+}
+
+export enum EventStatus {
+  DRAFT = 'DRAFT',
+  PUBLISHED = 'PUBLISHED',
+  REGISTRATION_OPEN = 'REGISTRATION_OPEN',
+  SOLD_OUT = 'SOLD_OUT',
+  ONGOING = 'ONGOING',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum RegistrationMode {
+  OPEN = 'OPEN',
+  APPROVAL_REQUIRED = 'APPROVAL_REQUIRED',
+  INVITE_ONLY = 'INVITE_ONLY',
+  SOLD_OUT = 'SOLD_OUT',
+  CLOSED = 'CLOSED',
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////
+
+export enum RegistrationStatus {
+  PENDING = 'PENDING',
+  CONFIRMED = 'CONFIRMED',
+  WAITLISTED = 'WAITLISTED',
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED',
+  ATTENDED = 'ATTENDED',
+  NO_SHOW = 'NO_SHOW',
+}
+
+export enum TicketVisibility {
+  PUBLIC = 'PUBLIC',
+  HIDDEN = 'HIDDEN',
+}
+
+export enum TicketStatus {
+  ACTIVE = 'ACTIVE',
+  USED = 'USED',
+  REVOKED = 'REVOKED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum OrderStatus {
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum PaymentProvider {
+  RAZORPAY = 'RAZORPAY',
+  STRIPE = 'STRIPE',
+}
+
+export enum PaymentStatus {
+  CREATED = 'CREATED',
+  PENDING = 'PENDING',
+  SUCCEEDED = 'SUCCEEDED',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+  PARTIALLY_REFUNDED = 'PARTIALLY_REFUNDED',
+}
+
+export enum WaitlistStatus {
+  WAITING = 'WAITING',
+  OFFERED = 'OFFERED',
+  PROMOTED = 'PROMOTED',
+  DECLINED = 'DECLINED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum CheckInStatus {
+  NOT_CHECKED_IN = 'NOT_CHECKED_IN',
+  CHECKED_IN = 'CHECKED_IN',
+}
+
+export enum TicketTypeVisibility {
+  PUBLIC = 'PUBLIC',
+  PRIVATE = 'PRIVATE',
+}
+
+export enum DiscountType {
+  PERCENTAGE = 'PERCENTAGE',
+  FIXED = 'FIXED',
+}
+
+export enum SessionRegistrationStatus {
+  REGISTERED = 'REGISTERED',
+  WAITLISTED = 'WAITLISTED',
+  ATTENDED = 'ATTENDED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum SponsorStatus {
+  PROSPECT = 'PROSPECT',
+  CONFIRMED = 'CONFIRMED',
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+}
+
+export enum VolunteerTaskPriority {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
+  CRITICAL = 'CRITICAL',
+}
+
+export enum VolunteerTaskStatus {
+  TODO = 'TODO',
+  IN_PROGRESS = 'IN_PROGRESS',
+  DONE = 'DONE',
+  BLOCKED = 'BLOCKED',
+}
+
+export enum VolunteerStatus {
+  APPLIED = 'APPLIED',
+  APPROVED = 'APPROVED',
+  ACTIVE = 'ACTIVE',
+  DECLINED = 'DECLINED',
+}
+
+export enum VolunteerSelectionStatus {
+  PENDING = 'PENDING',
+  EVALUATED = 'EVALUATED',
+  SHORTLISTED = 'SHORTLISTED',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  WAITLISTED = 'WAITLISTED',
+}
+
+export enum VolunteerEligibility {
+  PENDING = 'PENDING',
+  ELIGIBLE = 'ELIGIBLE',
+  INELIGIBLE = 'INELIGIBLE',
+  REVIEW = 'REVIEW',
+}
+
+export enum VolunteerSource {
+  HOSTED = 'HOSTED',
+  EMBED = 'EMBED',
+  MANUAL = 'MANUAL',
+}
+
+export interface IVolunteerScores {
+  experience: number;
+  availability: number;
+  communication: number;
+  problemSolving: number;
+  teamwork: number;
+}
+
+export interface IVolunteerEvaluationEntry {
+  at: Date;
+  evaluator: string;
+  eligibility: VolunteerEligibility;
+  decision: VolunteerSelectionStatus;
+  scores?: IVolunteerScores;
+  notes?: string;
+  total?: number;
+}
