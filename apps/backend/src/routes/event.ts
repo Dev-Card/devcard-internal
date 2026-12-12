@@ -882,6 +882,8 @@ export async function eventPublicRoutes(
 }
 
 export async function eventRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook('preHandler', authenticateOrganizer);
+
   app.get('/:eventId', async(request: FastifyRequest, reply: FastifyReply) => {
       try {
       const parsed = eventIdSchema.safeParse(request.params);
