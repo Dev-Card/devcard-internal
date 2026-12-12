@@ -146,3 +146,83 @@ export enum TicketTypeVisibility {
   PUBLIC = 'PUBLIC',
   PRIVATE = 'PRIVATE',
 }
+
+export enum DiscountType {
+  PERCENTAGE = 'PERCENTAGE',
+  FIXED = 'FIXED',
+}
+
+export enum SessionRegistrationStatus {
+  REGISTERED = 'REGISTERED',
+  WAITLISTED = 'WAITLISTED',
+  ATTENDED = 'ATTENDED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum SponsorStatus {
+  PROSPECT = 'PROSPECT',
+  CONFIRMED = 'CONFIRMED',
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+}
+
+export enum VolunteerTaskPriority {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
+  CRITICAL = 'CRITICAL',
+}
+
+export enum VolunteerTaskStatus {
+  TODO = 'TODO',
+  IN_PROGRESS = 'IN_PROGRESS',
+  DONE = 'DONE',
+  BLOCKED = 'BLOCKED',
+}
+
+export enum VolunteerStatus {
+  APPLIED = 'APPLIED',
+  APPROVED = 'APPROVED',
+  ACTIVE = 'ACTIVE',
+  DECLINED = 'DECLINED',
+}
+
+export enum VolunteerSelectionStatus {
+  PENDING = 'PENDING',
+  EVALUATED = 'EVALUATED',
+  SHORTLISTED = 'SHORTLISTED',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  WAITLISTED = 'WAITLISTED',
+}
+
+export enum VolunteerEligibility {
+  PENDING = 'PENDING',
+  ELIGIBLE = 'ELIGIBLE',
+  INELIGIBLE = 'INELIGIBLE',
+  REVIEW = 'REVIEW',
+}
+
+export enum VolunteerSource {
+  HOSTED = 'HOSTED',
+  EMBED = 'EMBED',
+  MANUAL = 'MANUAL',
+}
+
+export interface IVolunteerScores {
+  experience: number;
+  availability: number;
+  communication: number;
+  problemSolving: number;
+  teamwork: number;
+}
+
+export interface IVolunteerEvaluationEntry {
+  at: Date;
+  evaluator: string;
+  eligibility: VolunteerEligibility;
+  decision: VolunteerSelectionStatus;
+  scores?: IVolunteerScores;
+  notes?: string;
+  total?: number;
+}

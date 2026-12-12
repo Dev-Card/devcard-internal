@@ -51,6 +51,10 @@ const orderItemSchema = new Schema<IOrderItem>(
 );
 
 orderItemSchema.index({ orderId: 1 });
+orderItemSchema.index(
+  { orderId: 1, ticketTypeId: 1 },
+  { unique: true }
+);
 
 const OrderItem = mongoose.model<IOrderItem>('OrderItem', orderItemSchema);
 

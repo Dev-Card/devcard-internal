@@ -16,6 +16,7 @@ export interface ITicket extends Document {
   checkedInAt?: Date;
   revokedAt?: Date;
   orderId?: Types.ObjectId;
+  orderItemId: Types.ObjectId;
 }
 
 const ticketSchema = new Schema<ITicket>(
@@ -39,6 +40,10 @@ const ticketSchema = new Schema<ITicket>(
     ticketTypeId: {
       type: Schema.Types.ObjectId,
       ref: 'TicketType',
+    },
+    orderItemId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrderItem',
     },
     ticketTypeName: {
       type: String,

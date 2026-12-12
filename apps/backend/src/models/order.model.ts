@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
-import { OrderStatus } from './types';
+import { OrderStatus, PaymentStatus } from './types';
 
 export interface IOrder extends Document {
   eventId: Types.ObjectId;

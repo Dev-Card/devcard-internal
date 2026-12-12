@@ -5,7 +5,14 @@ import {
   RegistrationMode,
   RegistrationStatus,
   CheckInStatus,
-  TicketVisibility
+  TicketVisibility, 
+  DiscountType,
+  SessionRegistrationStatus, 
+  SponsorStatus,
+  VolunteerEligibility, 
+  VolunteerStatus, 
+  VolunteerSelectionStatus,
+  VolunteerSource
 } from "../models/types";
 import { emailRegex, nameRegex } from "./organiser.validation";
 import mongoose from "mongoose";
@@ -199,6 +206,301 @@ const updateTicketTypeSchema = z.object({
   { message: 'At least one field must be provided.' }
 );
 
+const eventIdAndOrderIdScehma = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  orderId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const createDiscountSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .min(3, 'Discount code must be at least 3 characters')
+      .max(30, 'Discount code cannot exceed 30 characters')
+      .regex(/^[A-Za-z0-9_-]+$/, 'Invalid discount code'),
+
+    description: z.string().trim().max(500).optional(),
+
+    discountType: z.nativeEnum(DiscountType),
+
+    discountValue: z.number().positive(),
+
+    maxDiscountMinor: z.number().int().positive().optional(),
+
+    minOrderAmountMinor: z.number().int().nonnegative().optional(),
+
+    usageLimit: z.number().int().positive().optional(),
+
+    startsAt: z.coerce.date().optional(),
+
+    expiresAt: z.coerce.date().optional(),
+
+    isActive: z.boolean().optional().default(true),
+
+    applicableTicketTypes: z
+      .array(z.string().regex(/^[0-9a-fA-F]{24}$/))
+      .optional()
+      .default([]),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (
+      data.discountType === DiscountType.PERCENTAGE &&
+      data.discountValue > 100
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['discountValue'],
+        message: 'Percentage discount cannot exceed 100',
+      });
+    }
+
+    if (
+      data.startsAt &&
+      data.expiresAt &&
+      data.expiresAt <= data.startsAt
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expiresAt'],
+        message: 'Expiry date must be after the start date',
+      });
+    }
+
+    if (
+      data.discountType === DiscountType.FIXED &&
+      data.maxDiscountMinor !== undefined
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['maxDiscountMinor'],
+        message: 'Maximum discount is only applicable to percentage discounts',
+      });
+    }
+  });
+
+const eventIdAndWorkshopIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  workshopId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const eventIdAndEntryIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  entryId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const eventIdAndSessionRegistrationIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  sessionRegistrationId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const checkInSchema = z.object({
+  qrToken: z.string().trim().min(1, 'QR token is required'),
+}).strict();
+
+
+const manualCheckInSchema = z.object({
+  registrationId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+}).strict();
+
+const createAgendaSchema = z.object({
+  title: z.string().trim().min(3).max(150),
+  description: z.string().trim().max(2000).optional().default(''),
+  startTime: z.coerce.date(),
+  endTime: z.coerce.date(),
+  location: z.string().trim().max(200).optional().default(''),
+  speakerIds: z.array(
+    z.string().regex(/^[0-9a-fA-F]{24}$/)
+  ).optional().default([]),
+  order: z.number().int().min(0),
+}).strict().refine(
+  (data) => data.endTime > data.startTime,
+  {
+    message: 'End time must be after start time.',
+    path: ['endTime'],
+  }
+);
+
+const createSpeakerSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  designation: z.string().trim().max(150).optional().default(''),
+  company: z.string().trim().max(150).optional().default(''),
+  bio: z.string().trim().max(2000).optional().default(''),
+  email: z.string().trim().email().optional(),
+  profileImage: z.string().url().optional().or(z.literal('')),
+  socialLinks: z.object({
+    linkedin: z.string().url().optional().or(z.literal('')),
+    twitter: z.string().url().optional().or(z.literal('')),
+    website: z.string().url().optional().or(z.literal('')),
+  }).optional().default({}),
+}).strict();
+
+const createWorkshopSchema = z.object({
+  title: z.string().trim().min(3).max(150),
+  description: z.string().trim().max(2000).optional().default(''),
+  startsAt: z.coerce.date(),
+  endsAt: z.coerce.date(),
+  room: z.string().trim().min(1).max(150),
+  capacity: z.number().int().min(1),
+}).strict().refine(
+  (data) => data.endsAt > data.startsAt,
+  {
+    message: 'End time must be after start time.',
+    path: ['endsAt'],
+  }
+);
+
+
+const workshopRegistrationAndEventParamsSchema = z.object({
+  eventId:  z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  workshopId:  z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+}).strict();
+
+const sessionRegistrationParamsSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  sessionRegistrationId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+}).strict();
+
+const updateSessionRegistrationSchema = z.object({
+  status: z.nativeEnum(SessionRegistrationStatus),
+}).strict();
+
+const createSponsorTierSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  priceMinor: z.number().int().min(0),
+  currency: z.string().trim().length(3).optional().default('INR'),
+  benefits: z.array(z.string().trim().min(1)).optional().default([]),
+  displayOrder: z.number().int().min(0).optional().default(0),
+}).strict();
+
+ const createSponsorSchema = z.object({
+  tierId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid tier ID'),
+  name: z.string().trim().min(2).max(150),
+  logoColor: z.string().trim().optional().default('#2A2A2A'),
+  website: z.string().trim().url().optional().or(z.literal('')).default(''),
+  description: z.string().trim().max(2000).optional().default(''),
+  status: z.nativeEnum(SponsorStatus).optional().default(SponsorStatus.PROSPECT),
+}).strict();
+
+
+const createVolunteerSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email(),
+  phone: z.string().trim().optional().default(''),
+  role: z.string().trim().optional().default('Event support'),
+  shiftId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
+  applicationId: z.string().optional(),
+  category: z.string().optional().default('Community'),
+  team: z.string().optional().default(''),
+  isTeamLead: z.boolean().optional().default(false),
+  skills: z.array(z.string()).optional().default([]),
+  availability: z.string().optional().default(''),
+  experience: z.string().optional().default(''),
+  location: z.string().optional().default(''),
+  motivation: z.string().optional().default(''),
+}).strict();
+
+ const updateVolunteerSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  email: z.string().trim().email().optional(),
+  phone: z.string().trim().optional(),
+  role: z.string().trim().optional(),
+  status: z.nativeEnum(VolunteerStatus).optional(),
+  shiftId: z.string().regex(/^[0-9a-fA-F]{24}$/).nullable().optional(),
+  applicationId: z.string().optional(),
+  selectionStatus: z.nativeEnum(VolunteerSelectionStatus).optional(),
+  category: z.string().optional(),
+  team: z.string().optional(),
+  isTeamLead: z.boolean().optional(),
+  skills: z.array(z.string()).optional(),
+  availability: z.string().optional(),
+  experience: z.string().optional(),
+  location: z.string().optional(),
+  motivation: z.string().optional(),
+  appliedAt: z.coerce.date().optional(),
+  eligibility: z.nativeEnum(VolunteerEligibility).optional(),
+  scores: z.object({
+    experience: z.number().min(0),
+    availability: z.number().min(0),
+    communication: z.number().min(0),
+    problemSolving: z.number().min(0),
+    teamwork: z.number().min(0),
+  }).strict().optional(),
+  evaluationNotes: z.string().optional(),
+  evaluator: z.string().optional(),
+  evaluatedAt: z.coerce.date().optional(),
+  evaluationHistory: z.array(z.object({
+    at: z.coerce.date(),
+    evaluator: z.string(),
+    eligibility: z.nativeEnum(VolunteerEligibility),
+    decision: z.nativeEnum(VolunteerSelectionStatus),
+    scores: z.object({
+      experience: z.number(),
+      availability: z.number(),
+      communication: z.number(),
+      problemSolving: z.number(),
+      teamwork: z.number(),
+    }).optional(),
+    notes: z.string().optional(),
+    total: z.number().optional(),
+  }).strict()).optional(),
+  source: z.nativeEnum(VolunteerSource).optional(),
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: 'At least one field is required',
+});
+
+const eventIdAndVolunteerIdSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  volunteerId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+}).strict();
+
+
 export {
   getEventsQuerySchema 
   ,slugSchema,
@@ -215,5 +517,22 @@ export {
   bulkAttendeeSchema,
   createTicketTypeSchema, 
   eventIdAndTicketIdSchema,
-  updateTicketTypeSchema
+  updateTicketTypeSchema, 
+  eventIdAndOrderIdScehma,
+  createDiscountSchema, 
+  eventIdAndSessionRegistrationIdSchema, 
+  eventIdAndEntryIdSchema, 
+  checkInSchema,
+  manualCheckInSchema, 
+  createAgendaSchema, 
+  createSpeakerSchema,
+  createWorkshopSchema, 
+  workshopRegistrationAndEventParamsSchema,
+  sessionRegistrationParamsSchema,
+  updateSessionRegistrationSchema,
+  createSponsorTierSchema,
+  createSponsorSchema,
+  createVolunteerSchema,
+  eventIdAndVolunteerIdSchema,
+  updateVolunteerSchema
 }

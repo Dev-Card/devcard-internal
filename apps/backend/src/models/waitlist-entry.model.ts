@@ -3,6 +3,7 @@ import { WaitlistStatus } from './types';
 
 export interface IWaitlistEntry extends Document {
   eventId: Types.ObjectId;
+  organizerId: Types.ObjectId; 
   name: string;
   email: string;
   position: number;
@@ -18,6 +19,11 @@ const waitlistEntrySchema = new Schema<IWaitlistEntry>(
     eventId: {
       type: Schema.Types.ObjectId,
       ref: 'Event',
+      required: true,
+    },
+    organizerId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrganizerProfile',
       required: true,
     },
     name: {
