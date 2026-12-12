@@ -604,7 +604,9 @@ export async function organizerAuthRoutes(
       handleDbError(error, request, reply);
     }
   });
-  app.post('/auth/verify-email', async (request: FastifyRequest, reply: FastifyReply) => {
+
+  //TODO: After Testing need to change this
+  const verifyEmail =  async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const parsed = verifyEmailSchema.safeParse(request.query);
 
@@ -660,7 +662,10 @@ export async function organizerAuthRoutes(
     } catch (error) {
       handleDbError(error, request, reply)
     }
-  });
+  }
+
+  app.post('/auth/verify-email', verifyEmail);
+  app.get('/auth/verify-email', verifyEmail);
 
   app.post('/auth/resend-verification', {
     config : {

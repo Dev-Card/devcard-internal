@@ -56,8 +56,10 @@ export async function sendVerificationEmail({
   organizerName,
   verificationToken,
 }: VerificationEmailData): Promise<void> {
+  // const verificationUrl =
+  //   `${config.publicAppUrl}/verify-email?token=${encodeURIComponent(verificationToken)}`;
   const verificationUrl =
-    `${config.publicAppUrl}/verify-email?token=${encodeURIComponent(verificationToken)}`;
+  `${config.backend_url}/organizers/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
 
   const html = `
     <!DOCTYPE html>
