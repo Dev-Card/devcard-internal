@@ -9,7 +9,6 @@ import bcrypt from 'bcryptjs';
 import config from '../config';
 import { sendVerificationEmail } from '../services/emailService';
 import { authenticateOrganizer } from '../utils/authenticateOrganizer';
-import { redisPlugin } from '../plugins/redis';
 
 const cookieOptions = {
   path: '/',
@@ -823,7 +822,6 @@ export async function organizerAuthRoutes(
       city: organizer.city,
       country: organizer.country,
       emailVerified: organizer.emailVerified,
-      status: organizer.status,
     };
     return reply.status(200).send({
       success: true, 

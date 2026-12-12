@@ -1,5 +1,5 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
-import { OrganizerType, Role, OrganizerStatus,  } from "./types"; 
+import { OrganizerType, Role  } from "./types"; 
 
 const isValidUrl = (value: string): boolean => {
   try {
@@ -93,12 +93,6 @@ const OrganizerProfileSchema = new Schema(
     emailVerificationLastSentAt: {
       type: Date,
       default: null,
-    },
-    status: {
-      type: String,
-      enum: Object.values(OrganizerStatus),
-      default: OrganizerStatus.PENDING,
-      required: true,
     },
     securityPinHash: {
       type: String,
