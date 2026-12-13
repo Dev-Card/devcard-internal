@@ -270,3 +270,10 @@ export enum BadgeJobStatus {
   COMPLETED = 'COMPLETED',
   FAILED = 'FAILED',
 }
+
+export enum EventRole {
+  OWNER = 'OWNER',
+  ORGANIZER = 'ORGANIZER',
+  VOLUNTEER_LEAD = 'VOLUNTEER_LEAD',
+  VOLUNTEER = 'VOLUNTEER',
+}

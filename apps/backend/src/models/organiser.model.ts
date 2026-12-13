@@ -62,7 +62,7 @@ const OrganizerProfileSchema = new Schema(
     role: {
       type: String, 
       enum: Object.values(Role),
-      default: Role.SUPERORGANISER, 
+      default: Role.USER, 
       required: true
     }, 
     googleId: {

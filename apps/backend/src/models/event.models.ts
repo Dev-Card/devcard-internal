@@ -1,5 +1,5 @@
 import mongoose, {Schema, type Document, type Types } from 'mongoose';
-import { EventCategory, EventStatus, EventVisibility, RegistrationMode } from './types';
+import { EventCategory, EventStatus, EventVisibility, RegistrationMode , EventRole} from './types';
 
 //Need to add registrations model , Approved,Tickets sold 
 export interface IEvent extends Document {
@@ -45,7 +45,14 @@ export interface IEvent extends Document {
   registrationForm : Types.ObjectId;
   registrations : Types.ObjectId
   workshops : Types.ObjectId[]
-  visibility: EventVisibility
+  visibility: EventVisibility;
+  roles: {
+    organizerId: Types.ObjectId;
+    role: EventRole;
+    createdAt: Date;
+    updatedAt: Date;
+    assignedBy?: Types.ObjectId;
+  }[];
 
   customDomain: string; 
   locale: string; 
@@ -143,6 +150,20 @@ const eventSchema = new Schema<IEvent>(
       enum: Object.values(EventVisibility),
       default: EventVisibility.PUBLIC,
     },
+    roles: [
+      {
+        organizerId: {
+          type: Schema.Types.ObjectId,
+          ref: 'OrganizerProfile',
+          required: true,
+        },
+        role: {
+          type: String,
+          enum: Object.values(EventRole),
+          required: true,
+        },
+      },
+    ],
 
     capacity: {
       type: Number,
@@ -283,6 +304,22 @@ const eventSchema = new Schema<IEvent>(
   }
 );
 
+eventSchema.pre('validate', function () {
+  if (
+    this.isNew &&
+    !this.roles.some(
+      (member) =>
+        member.organizerId.toString() === this.organisationId.toString(),
+    )
+  ) {
+    this.roles.push({
+      organizerId: this.organisationId,
+      role: EventRole.OWNER,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+  }
+});
 eventSchema.index({ organisationId: 1, startsAt: 1 });
 eventSchema.index({ status: 1, startsAt: 1 });
 eventSchema.index({ featured: 1 })

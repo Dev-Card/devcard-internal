@@ -70,6 +70,7 @@ import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import config from '../config';
 import { encryptToken } from '../utils/encryption';
+import { registerEventGuard } from '../utils/eventGuard';
 
 import {
   sendEventCancellationEmail,
@@ -142,7 +143,8 @@ const generateTicketNumber = () => {
 export async function eventPublicRoutes(
   app: FastifyInstance,
 ): Promise<void> {
-  app.get('/all', async(request: FastifyRequest, reply: FastifyReply) => {
+
+  app.get('/all',{preHandler: authenticateOrganizer},  async(request: FastifyRequest, reply: FastifyReply) => {
     try {
     const parsed = getEventsQuerySchema.safeParse(request.query);
 
@@ -662,7 +664,7 @@ export async function eventPublicRoutes(
         await session.withTransaction(async () => {
           const existingRegistration = await WorkshopRegistration.findOne({
             workshopId: workshop._id,
-            ownerUserId: request.user.id,
+            ownerUserId: request.organizer.id,
             status: 'CONFIRMED',
           }).session(session);
     
@@ -696,7 +698,7 @@ export async function eventPublicRoutes(
               [{
                 workshopId: workshop._id,
                 eventId: event._id,
-                ownerUserId: request.user.id,
+                ownerUserId: request.organizer.id,
                 holderName: userDetails?.organizationName,
                 holderEmail: userDetails?.email,
                 phone: userDetails?.phoneNumber,
@@ -799,7 +801,7 @@ export async function eventPublicRoutes(
     const session = await mongoose.startSession()
     try {
       const existingRegistration = await Registration.findOne({
-        ownerUserId: request.user.id,
+        ownerUserId: request.organizer.id,
         eventId: event._id
       }).session(session);
 
@@ -807,7 +809,7 @@ export async function eventPublicRoutes(
         await Registration.create(
           [{
             eventId: event._id,
-            ownerUserId: request.user.id,
+            ownerUserId: request.organizer.id,
             status: RegistrationStatus.WAITLISTED,
             answers: {},
             holderName: name,
@@ -924,6 +926,7 @@ export async function eventPublicRoutes(
 
 export async function eventRoutes(app: FastifyInstance): Promise<void> {
   app.addHook('preHandler', authenticateOrganizer);
+  registerEventGuard(app);
 
   app.get('/:eventId', async(request: FastifyRequest, reply: FastifyReply) => {
       try {
@@ -2953,7 +2956,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       }
       
       const event = await Event.findById(parsed.data.eventId);
-      if (!event || event.organisationId !== new Types.ObjectId(request.organizer.id)) {
+      if (!event) {
         logger.warn('No event found', {
           method: request.method,
           route: request.routeOptions.url,
@@ -4529,7 +4532,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const { eventId, workshopId } = parsed.data;
-      const ownerUserId = request.user.id;
+      const ownerUserId = request.organizer.id;
 
       const event = await Event.findById(eventId);
 
@@ -5752,28 +5755,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           message: 'Volunteer shifts cannot be created for this event',
         });
       }
-
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        Role.ORGANISER,
-        Role.VOLUNTEERLEAD,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to create volunteer shifts', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          message: 'You are not authorized to create volunteer shifts for this event',
-        });
-      }
-
       const volunteerShift = new VolunteerShift({
         eventId: eventId, 
         name: name, 
@@ -5930,27 +5911,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        Role.ORGANISER,
-        Role.VOLUNTEERLEAD,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to create volunteer tasks', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          message: 'You are not authorized to create volunteer tasks for this event',
-        });
-      }
-
       const volunteerTask = new VolunteerTask({
         eventId: eventId,
         title: title,
@@ -5963,6 +5923,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         dueAt: dueAt,
       });
 
+      await volunteerTask.save()
       return reply.status(201).send({
         success: true,
         message: 'Volunteer created successfully',
@@ -6048,27 +6009,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(400).send({
           success: false, 
           message: 'Volunteer tasks cannot be updated for this event',
-        });
-      }
-
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        Role.ORGANISER,
-        Role.VOLUNTEERLEAD,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to create volunteer tasks', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          message: 'You are not authorized to create volunteer tasks for this event',
         });
       }
 
@@ -6214,27 +6154,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           message: 'Event not found',
         });
       }
-
-    const allowedRoles: Role[] = [
-      Role.SUPERORGANISER,
-      Role.ORGANISER,
-      Role.VOLUNTEERLEAD,
-    ];
-
-    if (
-      event.organisationId.toString() !== request.organizer.id &&
-      !allowedRoles.includes(request.organizer.role)
-    ) {
-      logger.warn('Unauthorized attempt to create communication', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 403,
-      });
-
-      return reply.status(403).send({
-        message: 'You are not authorized to create communications for this event',
-      });
-    }
 
       const communication = new Communication({
         eventId: eventId,
@@ -6411,6 +6330,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           EventStatus.PUBLISHED,
           EventStatus.REGISTRATION_OPEN,
           EventStatus.ONGOING,
+          EventStatus.COMPLETED
         ].includes(event.status)
       ) {
         logger.warn('Cannot create volunteer tasks for this event status', {
@@ -6424,27 +6344,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           message: 'Volunteer tasks cannot be created for this event',
         });
       }
-
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        // Role.ORGANISER,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to revoke certificate', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          message: 'You are not authorized to  revoke certificate tasks for this event',
-        });
-      }
-
 
       const certificate = await Certificate.findOneAndUpdate(
         {
@@ -6528,27 +6427,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        Role.ORGANISER,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to access certificate issue jobs', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          success: false,
-          message: 'You are not authorized to view certificate issue jobs for this event',
-        });
-      }
-
       const certificateJobs = await CertificateIssueJob.find({
         eventId: parsedParams.data.eventId
       })
@@ -6624,6 +6502,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           EventStatus.PUBLISHED,
           EventStatus.REGISTRATION_OPEN,
           EventStatus.ONGOING,
+          EventStatus.COMPLETED
         ].includes(event.status)
       ) {
         logger.warn('Cannot generate certificate for this event status', {
@@ -6635,26 +6514,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(400).send({
           success: false, 
           message: 'Generate certificate cannot be created for this event',
-        });
-      }
-
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        Role.ORGANISER,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to generate certificate', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          message: 'You are not authorized to generate certificate for this event',
         });
       }
 
@@ -6750,26 +6609,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         });
       }
       
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        Role.ORGANISER,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to get badge-jobs', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          message: 'You are not authorized to get badge-jobs for this event',
-        });
-      }
-
       const badgeJobs = await BadgePrintJob.find({
         eventId: parsedParams.data.eventId
       })
@@ -6840,25 +6679,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      const allowedRoles: Role[] = [
-        Role.SUPERORGANISER,
-        Role.ORGANISER,
-      ];
-
-      if (
-        event.organisationId.toString() !== request.organizer.id &&
-        !allowedRoles.includes(request.organizer.role)
-      ) {
-        logger.warn('Unauthorized attempt to create badge-jobs', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 403,
-        });
-
-        return reply.status(403).send({
-          message: 'You are not authorized to create badge-jobs for this event',
-        });
-      }
 
       const {printer, total} = parsedBody.data
 
