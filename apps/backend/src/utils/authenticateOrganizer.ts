@@ -2,12 +2,14 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import {extractOrganizerJwt} from '../utils/jwt'
 import { Organizer } from '../models/organiser.model';
 import { logger } from './logger';
+import {Role} from '../models/types'
 
 interface OrganizerTokenPayload {
   id: string;
   sub: string;
   accountType: 'ORGANIZER';
   version: number;
+  role: Role
 }
 
 export async function authenticateOrganizer(request: FastifyRequest, reply: FastifyReply
@@ -45,6 +47,7 @@ export async function authenticateOrganizer(request: FastifyRequest, reply: Fast
     request.organizer = {
       id: organizer.id,
       tokenVersion: organizer.tokenVersion,
+      role: organizer.role,
     };
 
   } catch (error) {

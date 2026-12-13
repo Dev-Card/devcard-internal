@@ -12,7 +12,11 @@ import {
   VolunteerEligibility, 
   VolunteerStatus, 
   VolunteerSelectionStatus,
-  VolunteerSource
+  VolunteerSource,
+  VolunteerTaskPriority,
+  VolunteerTaskStatus,
+  CommunicationChannel,
+  CertificateAudience
 } from "../models/types";
 import { emailRegex, nameRegex } from "./organiser.validation";
 import mongoose from "mongoose";
@@ -148,6 +152,7 @@ const reqistrationIdAndEventIdSchema = z.strictObject({
     'Invalid request ID',
   ),
 });
+
 const attendeeNoteSchema = z.object({
   body: z.string()
     .trim()
@@ -378,7 +383,6 @@ const createWorkshopSchema = z.object({
   }
 );
 
-
 const workshopRegistrationAndEventParamsSchema = z.object({
   eventId:  z.string().refine(
     (id) => mongoose.Types.ObjectId.isValid(id),
@@ -421,7 +425,6 @@ const createSponsorTierSchema = z.object({
   description: z.string().trim().max(2000).optional().default(''),
   status: z.nativeEnum(SponsorStatus).optional().default(SponsorStatus.PROSPECT),
 }).strict();
-
 
 const createVolunteerSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -500,6 +503,178 @@ const eventIdAndVolunteerIdSchema = z.object({
   ),
 }).strict();
 
+const createVolunteerShiftSchema = z
+  .strictObject({
+    name: z
+      .string()
+      .trim()
+      .min(2, 'Shift name must contain at least 2 characters')
+      .max(100, 'Shift name cannot exceed 100 characters'),
+
+    startAt: z.coerce.date(),
+
+    endAt: z.coerce.date(),
+
+    capacity: z
+      .number()
+      .int('Capacity must be an integer')
+      .min(1, 'Capacity must be at least 1'),
+
+    location: z
+      .string()
+      .trim()
+      .max(200, 'Location cannot exceed 200 characters')
+      .optional()
+      .default(''),
+  })
+  .refine(
+    (data) => data.endAt > data.startAt,
+    {
+      message: 'End time must be after start time',
+      path: ['endAt'],
+    },
+  );
+
+const createVolunteerTaskSchema = z
+  .strictObject({
+    title: z
+      .string()
+      .trim()
+      .min(2, 'Task title must contain at least 2 characters')
+      .max(150, 'Task title cannot exceed 150 characters'),
+
+    description: z
+      .string()
+      .trim()
+      .max(1000, 'Description cannot exceed 1000 characters')
+      .optional()
+      .default(''),
+
+    assignedTo: z
+      .string()
+      .regex(/^[0-9a-fA-F]{24}$/, 'Invalid volunteer ID')
+      .optional(),
+
+    team: z.string().trim().max(100).optional(),
+
+    category: z.string().trim().max(100).optional(),
+
+    priority: z
+      .nativeEnum(VolunteerTaskPriority)
+      .optional()
+      .default(VolunteerTaskPriority.MEDIUM),
+
+    dueAt: z.coerce.date().optional(),
+  });
+
+const eventIdAndTaskIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  taskId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const updateVolunteerTaskSchema = z
+  .strictObject({
+    title: z.string().trim().min(2).max(150).optional(),
+
+    description: z.string().trim().max(1000).optional(),
+
+    assignedTo: z
+      .string()
+      .regex(/^[0-9a-fA-F]{24}$/, 'Invalid volunteer ID')
+      .optional(),
+
+    team: z.string().trim().max(100).optional(),
+
+    category: z.string().trim().max(100).optional(),
+
+    priority: z.nativeEnum(VolunteerTaskPriority).optional(),
+
+    status: z.nativeEnum(VolunteerTaskStatus).optional(),
+
+    dueAt: z.coerce.date().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field is required to update the volunteer task',
+  });
+
+const createCommunicationSchema = z
+  .strictObject({
+    channel: z
+      .nativeEnum(CommunicationChannel)
+      .optional()
+      .default(CommunicationChannel.EMAIL),
+
+    subject: z
+      .string()
+      .trim()
+      .min(2, 'Subject must contain at least 2 characters')
+      .max(200, 'Subject cannot exceed 200 characters'),
+
+    preview: z
+      .string()
+      .trim()
+      .max(500, 'Preview cannot exceed 500 characters')
+      .optional()
+      .default(''),
+
+    audience: z
+      .string()
+      .trim()
+      .min(1, 'Audience is required')
+      .max(200, 'Audience cannot exceed 200 characters'),
+  });
+
+const createCertificateTemplateSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Template name must contain at least 2 characters')
+    .max(100, 'Template name cannot exceed 100 characters'),
+
+  type: z
+    .string()
+    .trim()
+    .min(2, 'Template type must contain at least 2 characters')
+    .max(100, 'Template type cannot exceed 100 characters'),
+});
+
+const eventIdAndCertificateIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  certificateId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const generateCertificatesSchema = z.strictObject({
+  templateId: z
+    .string()
+    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid template ID'),
+
+  audience: z.nativeEnum(CertificateAudience),
+});
+
+const createBadgePrintJobSchema = z.strictObject({
+  printer: z
+    .string()
+    .trim()
+    .min(2, 'Printer name must contain at least 2 characters')
+    .max(100, 'Printer name cannot exceed 100 characters'),
+
+  total: z
+    .number()
+    .int('Total must be an integer')
+    .min(1, 'Total must be at least 1'),
+});
 
 export {
   getEventsQuerySchema 
@@ -534,5 +709,13 @@ export {
   createSponsorSchema,
   createVolunteerSchema,
   eventIdAndVolunteerIdSchema,
-  updateVolunteerSchema
+  updateVolunteerSchema,
+  createVolunteerShiftSchema,
+  createVolunteerTaskSchema,
+  eventIdAndTaskIdSchema,
+  updateVolunteerTaskSchema,
+  createCommunicationSchema,
+  eventIdAndCertificateIdSchema,
+  generateCertificatesSchema,
+  createBadgePrintJobSchema
 }
