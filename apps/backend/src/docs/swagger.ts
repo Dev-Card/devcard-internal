@@ -30,6 +30,7 @@ add('Auth', `GET ${A}/auth/google`);
 add('Auth', `GET ${A}/google/callback`, { querystring: auth.oauthCallbackSchema });
 add('Auth', `POST ${A}/auth/logout`, { security: locked });
 add('Auth', `POST ${A}/auth/verify-email`, { querystring: auth.verifyEmailSchema });
+add('Auth', `GET ${A}/auth/verify-email`, { querystring: auth.verifyEmailSchema });
 add('Auth', `POST ${A}/auth/resend-verification`, { body: auth.resendVerificationSchema });
 add('Auth', `GET ${A}/auth/me`, { security: locked });
 add('Auth', `POST ${A}/auth/security-pin`, { body: auth.securityPinSchema, security: locked });
@@ -103,6 +104,23 @@ add('Volunteers', `POST ${E}/volunteers`, { ...id, body: ev.createVolunteerSchem
 add('Volunteers', `PATCH ${E}/volunteers/:volunteerId`, {
   params: ev.eventIdAndVolunteerIdSchema, body: ev.updateVolunteerSchema,
 });
+
+add('Volunteers', `GET ${E}/volunteer-shifts`, id);
+add('Volunteers', `POST ${E}/volunteer-shifts`, { ...id, body: ev.createVolunteerShiftSchema });
+add('Volunteers', `GET ${E}/volunteer-tasks`, id);
+add('Volunteers', `POST ${E}/volunteer-tasks`, { ...id, body: ev.createVolunteerTaskSchema });
+add('Volunteers', `PATCH ${E}/volunteer-tasks/:taskId`, {
+  params: ev.eventIdAndTaskIdSchema, body: ev.updateVolunteerTaskSchema,
+});
+add('Communications', `GET ${E}/communications`, id);
+add('Communications', `POST ${E}/communications`, { ...id, body: ev.createCommunicationSchema });
+add('Certificates', `GET ${E}/certificate-templates`, id);
+add('Certificates', `GET ${E}/certificates`, id);
+add('Certificates', `POST ${E}/certificates/:certificateId/revoke`, { params: ev.eventIdAndCertificateIdSchema });
+add('Certificates', `GET ${E}/certificate-jobs`, id);
+add('Certificates', `POST ${E}/certificates/generate`, { ...id, body: ev.generateCertificatesSchema });
+add('Badges', `GET ${E}/badge-jobs`, id);
+add('Badges', `POST ${E}/badge-jobs`, { ...id, body: ev.createBadgePrintJobSchema });
 
 export const swaggerTransform: Transform = (input) => {
   const { route, url } = input as typeof input & { route: { method: string | string[] } };

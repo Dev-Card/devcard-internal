@@ -226,3 +226,47 @@ export interface IVolunteerEvaluationEntry {
   notes?: string;
   total?: number;
 }
+
+export enum CommunicationChannel {
+  EMAIL = 'EMAIL',
+  PUSH = 'PUSH',
+  IN_APP = 'IN_APP',
+}
+
+export enum CommunicationStatus {
+  DRAFT = 'DRAFT',
+  QUEUED = 'QUEUED',
+  SENT = 'SENT',
+  FAILED = 'FAILED',
+}
+
+export enum CertificateTemplateStatus {
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+}
+
+export enum CertificateStatus {
+  ISSUED = 'ISSUED',
+  REVOKED = 'REVOKED',
+}
+
+export enum CertificateJobStatus {
+  QUEUED = 'QUEUED',
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+}
+
+export enum CertificateAudience {
+  ALL_REGISTERED = 'ALL_REGISTERED',
+  ATTENDEES = 'ATTENDEES',
+  SPEAKERS = 'SPEAKERS',
+  VOLUNTEERS = 'VOLUNTEERS',
+}
+
+export enum BadgeJobStatus {
+  QUEUED = 'QUEUED',
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+}

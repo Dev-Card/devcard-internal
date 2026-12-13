@@ -31,24 +31,61 @@ import {
   createSponsorSchema, 
   createVolunteerSchema,
   updateVolunteerSchema,
-  eventIdAndVolunteerIdSchema
+  eventIdAndVolunteerIdSchema,
+  createVolunteerShiftSchema,
+  createVolunteerTaskSchema,
+  eventIdAndTaskIdSchema,
+  updateVolunteerTaskSchema,
+  createCommunicationSchema,
+  eventIdAndCertificateIdSchema,
+  generateCertificatesSchema,
+  createBadgePrintJobSchema
  } from '../validations/event.validation';
 import mongoose from 'mongoose'
 import { Types } from 'mongoose';
 import Event from '../models/event.models';
-import { EventStatus, RegistrationMode, RegistrationStatus, VolunteerTaskStatus , TicketStatus,SessionRegistrationStatus ,  WaitlistStatus, CheckInStatus, VolunteerStatus, VolunteerSelectionStatus, VolunteerEligibility} from '../models/types';
+import {
+  EventStatus,
+  RegistrationMode,
+  RegistrationStatus,
+  VolunteerTaskStatus,
+  TicketStatus,
+  SessionRegistrationStatus,
+  WaitlistStatus,
+  CheckInStatus,
+  VolunteerStatus,
+  VolunteerSelectionStatus,
+  VolunteerEligibility,
+  Role,
+  VolunteerTaskPriority,
+  VolunteerSource,
+  CommunicationChannel, 
+  CommunicationStatus,
+  CertificateStatus,
+  CertificateTemplateStatus,
+  BadgeJobStatus
+} from '../models/types';
+
+import crypto from 'node:crypto';
+import QRCode from 'qrcode';
+import config from '../config';
+import { encryptToken } from '../utils/encryption';
+
+import {
+  sendEventCancellationEmail,
+  sendTicketEmail,
+  sendRegistrationCancellationEmail,
+  sendTicketRevokedEmail,
+  sendReisueEmail,
+} from '../services/emailService';
+
+import Order from '../models/order.model';
 import RegistrationForm from '../models/registrationForm.model';
 import Registration from '../models/registration.model';
 import { Organizer } from '../models/organiser.model';
 import Workshop from '../models/workshop.model';
 import WorkshopRegistration from '../models/workshopRegistration.model';
-import Order from '../models/order.model';
-import { sendEventCancellationEmail, sendTicketEmail, sendRegistrationCancellationEmail , sendTicketRevokedEmail, sendReisueEmail} from '../services/emailService';
 import Ticket from '../models/ticket.model';
-import crypto from 'node:crypto';
-import QRCode from 'qrcode';
-import { encryptToken } from '../utils/encryption';
-import config from '../config';
 import TicketType from '../models/ticketType.model';
 import DiscountCode from '../models/discount.model';
 import WaitlistEntry from '../models/waitlist-entry.model';
@@ -61,7 +98,11 @@ import { SponsorAnalytics } from '../models/SponsorAnalytics.model';
 import { VolunteerTask } from '../models/volunteerTask.model';
 import { Volunteer } from '../models/volunteer.model';
 import { VolunteerShift } from '../models/volunteerShift.model';
-import { VolunteerSource } from '../models/types';
+import { Communication } from '../models/communication.model';
+import { CertificateTemplate } from '../models/certificateTemplate.model';
+import { Certificate } from '../models/certificate.model';
+import { CertificateIssueJob } from '../models/certificateIssueJob';
+import { BadgePrintJob } from '../models/BadgePrintJob.model';
 
 
 interface OrganizerEventFilters {
@@ -5428,163 +5469,1422 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-app.patch('/:eventId/volunteers/:volunteerId', async (request: FastifyRequest, reply: FastifyReply) => {
-  try {
-    const parsedParams = eventIdAndVolunteerIdSchema.safeParse(request.params)
+  app.patch('/:eventId/volunteers/:volunteerId', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdAndVolunteerIdSchema.safeParse(request.params)
 
-    if (!parsedParams.success) {
-      logger.warn('Volunteer parameters validation failed', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 400,
-        error: parsedParams.error.flatten(),
+      if (!parsedParams.success) {
+        logger.warn('Volunteer parameters validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = updateVolunteerSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Volunteer update validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const { eventId, volunteerId } = parsedParams.data;
+      const updates = parsedBody.data;
+
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const volunteer = await Volunteer.findOne({
+        _id: volunteerId,
+        eventId: event._id,
       });
 
-      return reply.status(400).send({
-        success: false,
-        message: parsedParams.error.flatten(),
-      });
-    }
+      if (!volunteer) {
+        logger.warn('Volunteer not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
 
-    const parsedBody = updateVolunteerSchema.safeParse(request.body);
+        return reply.status(404).send({
+          success: false,
+          message: 'Volunteer not found',
+        });
+      }
 
-    if (!parsedBody.success) {
-      logger.warn('Volunteer update validation failed', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 400,
-        error: parsedBody.error.flatten(),
-      });
+      let newShift: typeof volunteer.shiftId | undefined;
 
-      return reply.status(400).send({
-        success: false,
-        message: parsedBody.error.flatten(),
-      });
-    }
-
-    const { eventId, volunteerId } = parsedParams.data;
-    const updates = parsedBody.data;
-
-    const event = await Event.findById(eventId);
-
-    if (!event) {
-      logger.warn('No event found', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 404,
-      });
-
-      return reply.status(404).send({
-        success: false,
-        message: 'Event not found',
-      });
-    }
-
-    const volunteer = await Volunteer.findOne({
-      _id: volunteerId,
-      eventId: event._id,
-    });
-
-    if (!volunteer) {
-      logger.warn('Volunteer not found', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 404,
-      });
-
-      return reply.status(404).send({
-        success: false,
-        message: 'Volunteer not found',
-      });
-    }
-
-    let newShift: typeof volunteer.shiftId | undefined;
-
-    if (updates.shiftId !== undefined) {
-      if (updates.shiftId === null) {
-        newShift = undefined;
-      } else {
-        const shift = await VolunteerShift.findOneAndUpdate(
-          {
-            _id: updates.shiftId,
-            eventId: event._id,
-            $expr: { $lt: ['$assignedCount', '$capacity'] },
-          },
-          { $inc: { assignedCount: 1 } },
-          { new: true },
-        );
-
-        if (!shift) {
-          logger.warn('Volunteer shift unavailable', {
-            method: request.method,
-            route: request.routeOptions.url,
-            statusCode: 400,
-          });
-
-          return reply.status(400).send({
-            success: false,
-            message: 'Shift not found or its capacity is full',
-          });
-        }
-
-        newShift = shift._id;
-
-        if (volunteer.shiftId) {
-          await VolunteerShift.updateOne(
-            { _id: volunteer.shiftId, eventId: event._id },
-            { $inc: { assignedCount: -1 } },
+      if (updates.shiftId !== undefined) {
+        if (updates.shiftId === null) {
+          newShift = undefined;
+        } else {
+          const shift = await VolunteerShift.findOneAndUpdate(
+            {
+              _id: updates.shiftId,
+              eventId: event._id,
+              $expr: { $lt: ['$assignedCount', '$capacity'] },
+            },
+            { $inc: { assignedCount: 1 } },
+            { new: true },
           );
+
+          if (!shift) {
+            logger.warn('Volunteer shift unavailable', {
+              method: request.method,
+              route: request.routeOptions.url,
+              statusCode: 400,
+            });
+
+            return reply.status(400).send({
+              success: false,
+              message: 'Shift not found or its capacity is full',
+            });
+          }
+
+          newShift = shift._id;
+
+          if (volunteer.shiftId) {
+            await VolunteerShift.updateOne(
+              { _id: volunteer.shiftId, eventId: event._id },
+              { $inc: { assignedCount: -1 } },
+            );
+          }
+
+          volunteer.shiftName = shift.name;
         }
 
-        volunteer.shiftName = shift.name;
+        volunteer.shiftId = newShift;
+        if (updates.shiftId === null) {
+          volunteer.shiftName = undefined;
+        }
       }
 
-      volunteer.shiftId = newShift;
-      if (updates.shiftId === null) {
-        volunteer.shiftName = undefined;
+      const { shiftId, ...otherUpdates } = updates;
+
+      Object.assign(volunteer, otherUpdates);
+
+      await volunteer.save();
+
+      if (volunteer.isTeamLead && volunteer.team) {
+        await Volunteer.updateMany(
+          {
+            eventId: event._id,
+            team: volunteer.team,
+            _id: { $ne: volunteer._id },
+            isTeamLead: true,
+          },
+          { $set: { isTeamLead: false } },
+        );
       }
+
+      logger.info('Volunteer updated successfully', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 200,
+        eventId: event._id,
+        volunteerId: volunteer._id,
+      });
+
+      return reply.status(200).send({
+        success: true,
+        message: 'Volunteer updated successfully',
+        volunteer,
+      });
+    } catch (error) {
+      logger.error('Failed to update volunteer', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/volunteer-shifts', async (request: FastifyRequest, reply: FastifyReply) => {
+     try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsedParams.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const volunteerShift = await VolunteerShift.find({
+        eventId: parsedParams.data.eventId
+      })
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Volunteer-shift fetched successfully',
+        volunteerShift,
+      });
+    } catch (error) {
+      logger.error('Failed to get volunteer-shift', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/volunteer-shifts', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = createVolunteerShiftSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Volunteer validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+      const eventId = parsedParams.data.eventId
+      const {name, startAt, endAt, capacity, location} = parsedBody.data
+
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      } 
+
+      if (
+        ![
+          EventStatus.PUBLISHED,
+          EventStatus.REGISTRATION_OPEN,
+          EventStatus.ONGOING,
+        ].includes(event.status)
+      ) {
+        logger.warn('Cannot create volunteer shift for this event status', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          message: 'Volunteer shifts cannot be created for this event',
+        });
+      }
+
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        Role.ORGANISER,
+        Role.VOLUNTEERLEAD,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to create volunteer shifts', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          message: 'You are not authorized to create volunteer shifts for this event',
+        });
+      }
+
+      const volunteerShift = new VolunteerShift({
+        eventId: eventId, 
+        name: name, 
+        startAt: startAt,
+        endAt: endAt, 
+        capacity: capacity, 
+        location: location ?? ''
+      })
+
+      await volunteerShift.save()
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Volunteer created successfully',
+        volunteerShift,
+      });
+    } catch (error) {
+      logger.error('Failed to create volunteer-shift', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/volunteer-tasks', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const eventId = parsedParams.data.eventId
+
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const volunteerTask =  await VolunteerTask.find({
+        eventId: eventId
+      })
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Volunteer-task fetched successfully',
+        volunteerTask,
+      });
+
+    } catch (error) {
+      logger.error('Failed to get volunteer-task', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/volunteer-tasks', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = createVolunteerTaskSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Volunteer validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const eventId = parsedParams.data.eventId
+      const {title, description, assignedTo, team, category, priority, dueAt} = parsedBody.data
+
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      if (
+        ![
+          EventStatus.PUBLISHED,
+          EventStatus.REGISTRATION_OPEN,
+          EventStatus.ONGOING,
+        ].includes(event.status)
+      ) {
+        logger.warn('Cannot create volunteer tasks for this event status', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          message: 'Volunteer tasks cannot be created for this event',
+        });
+      }
+
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        Role.ORGANISER,
+        Role.VOLUNTEERLEAD,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to create volunteer tasks', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          message: 'You are not authorized to create volunteer tasks for this event',
+        });
+      }
+
+      const volunteerTask = new VolunteerTask({
+        eventId: eventId,
+        title: title,
+        description: description ?? '',
+        assignedTo: assignedTo,
+        team: team,
+        category: category,
+        priority: priority ?? VolunteerTaskPriority.MEDIUM,
+        createdBy: request.organizer.id,
+        dueAt: dueAt,
+      });
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Volunteer created successfully',
+        volunteerTask,
+      });
+
+    } catch (error) {
+      logger.error('Failed to create volunteer-tasks', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.patch('/:eventId/volunteer-tasks/:taskId', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdAndTaskIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = updateVolunteerTaskSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Volunteer validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const {eventId, taskId} = parsedParams.data
+
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      if (
+        ![
+          EventStatus.PUBLISHED,
+          EventStatus.REGISTRATION_OPEN,
+          EventStatus.ONGOING,
+        ].includes(event.status)
+      ) {
+        logger.warn('Cannot update volunteer tasks for this event status', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          message: 'Volunteer tasks cannot be updated for this event',
+        });
+      }
+
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        Role.ORGANISER,
+        Role.VOLUNTEERLEAD,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to create volunteer tasks', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          message: 'You are not authorized to create volunteer tasks for this event',
+        });
+      }
+
+      const volunteerTask = await VolunteerTask.findOne({
+        _id: taskId, 
+        eventId: eventId
+      })
+
+      if (!volunteerTask) {
+        logger.warn('No volunteer-task found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Volunteer-task not found',
+        });
+      }
+
+      Object.assign(volunteerTask, parsedBody.data)
+      await volunteerTask.save()
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Volunteer task updated successfully',
+        volunteerTask,
+      });
+    } catch (error) {
+      logger.error('Failed to update volunteer-task', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/communications', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const eventId = parsedParams.data.eventId
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const communication = await Communication.find({
+        eventId: eventId
+      })
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Communication fetched successfully',
+        communication,
+      });
+    } catch (error) {
+      logger.error('Failed to fetch communication', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/communications', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = createCommunicationSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        logger.warn('Volunteer validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+      const eventId = parsedParams.data.eventId; 
+      const { channel,subject, preview, audience} = parsedBody.data;
+
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+    const allowedRoles: Role[] = [
+      Role.SUPERORGANISER,
+      Role.ORGANISER,
+      Role.VOLUNTEERLEAD,
+    ];
+
+    if (
+      event.organisationId.toString() !== request.organizer.id &&
+      !allowedRoles.includes(request.organizer.role)
+    ) {
+      logger.warn('Unauthorized attempt to create communication', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 403,
+      });
+
+      return reply.status(403).send({
+        message: 'You are not authorized to create communications for this event',
+      });
     }
 
-    const { shiftId, ...otherUpdates } = updates;
+      const communication = new Communication({
+        eventId: eventId,
+        channel: channel ?? CommunicationChannel.EMAIL,
+        subject: subject,
+        preview: preview ?? '',
+        audience: audience,
+        status: CommunicationStatus.QUEUED,
+        recipients: 0,
+      });
+      
+      await communication.save()
 
-    Object.assign(volunteer, otherUpdates);
+      return reply.status(201).send({
+        success: true,
+        message: 'Communcation created successfully',
+        communication,
+      });
+    } catch (error) {
+      logger.error('Failed to create communcation', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
 
-    await volunteer.save();
+      handleDbError(error, request, reply);
+    }
+  });
 
-    if (volunteer.isTeamLead && volunteer.team) {
-      await Volunteer.updateMany(
+  app.get('/:eventId/certificate-templates', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+      const eventId = parsedParams.data.eventId
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const certificateTemplate = await CertificateTemplate.find({
+        eventId: eventId
+      })
+      return reply.status(201).send({
+        success: true,
+        message: 'CertificateTemplate fetched successfully',
+        certificateTemplate,
+      });
+    } catch (error) {
+      logger.error('Failed to fetched CertificateTemplate', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/certificates', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+      const eventId = parsedParams.data.eventId
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const certificate = await Certificate.find({
+        eventId: eventId
+      })
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Certificate fetched successfully',
+        certificate,
+      });
+    } catch (error) {
+      logger.error('Failed to fetch certificate', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/certificates/:certificateId/revoke', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdAndCertificateIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const {eventId, certificateId} = parsedParams.data
+      const event = await Event.findById(eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      if (
+        ![
+          EventStatus.PUBLISHED,
+          EventStatus.REGISTRATION_OPEN,
+          EventStatus.ONGOING,
+        ].includes(event.status)
+      ) {
+        logger.warn('Cannot create volunteer tasks for this event status', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          message: 'Volunteer tasks cannot be created for this event',
+        });
+      }
+
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        // Role.ORGANISER,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to revoke certificate', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          message: 'You are not authorized to  revoke certificate tasks for this event',
+        });
+      }
+
+
+      const certificate = await Certificate.findOneAndUpdate(
         {
-          eventId: event._id,
-          team: volunteer.team,
-          _id: { $ne: volunteer._id },
-          isTeamLead: true,
+          _id: certificateId,
+          eventId: eventId,
+          status: CertificateStatus.ISSUED,
         },
-        { $set: { isTeamLead: false } },
+        {
+          $set: {
+            status: CertificateStatus.REVOKED,
+            revokedAt: new Date(),
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
       );
+
+      if (!certificate) {
+        logger.warn('Certificate not found or already revoked', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Certificate not found or already revoked',
+        });
+      }
+      
+      return reply.status(201).send({
+        success: true,
+        message: 'Volunteer created successfully',
+        certificate,
+      });
+    } catch (error) {
+      logger.error('Failed to create volunteer', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
     }
+  });
 
-    logger.info('Volunteer updated successfully', {
-      method: request.method,
-      route: request.routeOptions.url,
-      statusCode: 200,
-      eventId: event._id,
-      volunteerId: volunteer._id,
-    });
+  app.get('/:eventId/certificate-jobs', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
 
-    return reply.status(200).send({
-      success: true,
-      message: 'Volunteer updated successfully',
-      volunteer,
-    });
-  } catch (error) {
-    logger.error('Failed to update volunteer', {
-      method: request.method,
-      route: request.routeOptions.url,
-      statusCode: 500,
-      error,
-    });
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
 
-    handleDbError(error, request, reply);
-  }
-});
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+
+      const event = await Event.findById(parsedParams.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        Role.ORGANISER,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to access certificate issue jobs', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          success: false,
+          message: 'You are not authorized to view certificate issue jobs for this event',
+        });
+      }
+
+      const certificateJobs = await CertificateIssueJob.find({
+        eventId: parsedParams.data.eventId
+      })
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Certificate jobs fetched successfully',
+        certificateJobs,
+      });
+    } catch (error) {
+      logger.error('Failed to fetch certificate jobs', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/certificates/generate', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = generateCertificatesSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Volunteer validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsedParams.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      if (
+        ![
+          EventStatus.PUBLISHED,
+          EventStatus.REGISTRATION_OPEN,
+          EventStatus.ONGOING,
+        ].includes(event.status)
+      ) {
+        logger.warn('Cannot generate certificate for this event status', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+
+        return reply.status(400).send({
+          success: false, 
+          message: 'Generate certificate cannot be created for this event',
+        });
+      }
+
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        Role.ORGANISER,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to generate certificate', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          message: 'You are not authorized to generate certificate for this event',
+        });
+      }
+
+      const {templateId, audience} = parsedBody.data
+
+      const template = await CertificateTemplate.findOne({
+        _id: templateId,
+        eventId: parsedParams.data.eventId, 
+      })
+
+      if(!template){
+        logger.warn('No template found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Template not found',
+        });
+      }
+
+      if (template.status !== CertificateTemplateStatus.ACTIVE) {
+        logger.warn('Attempt to generate certificates using an inactive template', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: 'Cannot generate certificates using an inactive template',
+        });
+      }
+
+      const certificateIssueJob = new CertificateIssueJob({
+        eventId: parsedParams.data.eventId,
+        templateId: templateId,
+        audience: audience,
+      });
+      await certificateIssueJob.save();
+
+      //TODO:Certificate generation background processing
+
+      return reply.status(202).send({
+        success: true,
+        message: 'Certificate generation job queued successfully',
+        data: certificateIssueJob,
+      });
+    } catch (error) {
+      logger.error('Failed to certificate generation', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/badge-jobs', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsedParams.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+      
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        Role.ORGANISER,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to get badge-jobs', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          message: 'You are not authorized to get badge-jobs for this event',
+        });
+      }
+
+      const badgeJobs = await BadgePrintJob.find({
+        eventId: parsedParams.data.eventId
+      })
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Badge-jobs fetched successfully',
+        badgeJobs,
+      });
+    } catch (error) {
+      logger.error('Failed to fetch badge-jobs', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
+
+  app.post('/:eventId/badge-jobs', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+
+      const parsedBody = createBadgePrintJobSchema.safeParse(request.body);
+
+      if (!parsedBody.success) {
+        logger.warn('Volunteer validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+
+      const event = await Event.findById(parsedParams.data.eventId);
+
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+
+      const allowedRoles: Role[] = [
+        Role.SUPERORGANISER,
+        Role.ORGANISER,
+      ];
+
+      if (
+        event.organisationId.toString() !== request.organizer.id &&
+        !allowedRoles.includes(request.organizer.role)
+      ) {
+        logger.warn('Unauthorized attempt to create badge-jobs', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+        });
+
+        return reply.status(403).send({
+          message: 'You are not authorized to create badge-jobs for this event',
+        });
+      }
+
+      const {printer, total} = parsedBody.data
+
+      const badgeJobs = new BadgePrintJob({
+        eventId: parsedParams.data.eventId,
+        printer: printer,
+        total: total,
+      });
+
+      await badgeJobs.save()
+
+      //TODO: Badge printing background processing
+      return reply.status(201).send({
+        success: true,
+        message: 'Volunteer created successfully',
+        badgeJobs,
+      });
+    } catch (error) {
+      logger.error('Failed to create volunteer', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      handleDbError(error, request, reply);
+    }
+  });
 }

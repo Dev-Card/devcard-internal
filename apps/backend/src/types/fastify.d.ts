@@ -1,6 +1,7 @@
 import '@fastify/cookie';
 import '@fastify/jwt';
 import { FastifyReply, FastifyRequest } from 'fastify';
+import { Role } from '../models/types';
 
 export interface AuthenticatedUser {
   id: string;
@@ -18,7 +19,8 @@ declare module 'fastify' {
     cookies: Record<string, string | undefined>;
     organizer: {
       id: string; 
-      tokenVersion: number
+      tokenVersion: number;
+      role: Role
     };
   }
 
