@@ -23,6 +23,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import {securitySchemes, swaggerTransform} from './docs/swagger.js';
+import { meRoutes } from './routes/me.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -141,6 +142,7 @@ await app.register(swaggerUI, { routePrefix: '/docs' });
   // await app.register(nfcRoutes, { prefix: '/api/nfc' });
   // await app.register(teamRoutes, { prefix: '/api/teams' });
   // await app.register(webhookRoutes, { prefix: '/api/webhooks' });
+  await app.register(meRoutes, {prefix: '/me'})
   await app.register(organizerAuthRoutes, {prefix: '/organizers'})
   await app.register(organizerRoutes, {prefix: '/organisations'})
   await app.register(organizerAdiminRoutes, {prefix: '/admin/organisation'})

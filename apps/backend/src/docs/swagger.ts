@@ -3,6 +3,7 @@ import type { ZodTypeAny } from 'zod';
 import * as auth from '../validations/organiser.validation.js';
 import * as ev from '../validations/event.validation.js';
 import * as org from '../validations/organisation.validation.js';
+import * as me from '../validations/me.validation.js';
 import type { FastifyDynamicSwaggerOptions } from '@fastify/swagger';
 
 type Doc = {
@@ -162,6 +163,21 @@ add('Admin', `POST ${AD}/:organisationId/join-requests/:requestId/decision`, {
   body: org.organisationJoinRequestDecisionSchema,
   security: locked,
 });
+
+// ─── Me (meRoutes) ───
+const M = '/me';
+const page = { querystring: me.paginationSchema, security: locked };
+
+add('Me', `PATCH ${M}`, { body: me.updateProfileSchema, security: locked });
+add('Me', `GET ${M}/registrations`, page);
+add('Me', `GET ${M}/registrations/:registrationId`, { params: me.registrationParamsSchema, security: locked });
+add('Me', `POST ${M}/registrations/:registrationId/cancel`, { params: me.registrationParamsSchema, security: locked });
+add('Me', `GET ${M}/tickets`, page);
+add('Me', `GET ${M}/tickets/:ticketId`, { params: me.ticketParamsSchema, security: locked });
+add('Me', `GET ${M}/notifications`, page);
+add('Me', `PATCH ${M}/notifications/:notificationId/read`, { params: me.notificationParamsSchema, security: locked });
+add('Me', `GET ${M}/certificates`, page);
+add('Me', `GET ${M}/events`, { security: locked });
 
 export const swaggerTransform: Transform = (input) => {
   const { route, url } = input as typeof input & { route: { method: string | string[] } };
