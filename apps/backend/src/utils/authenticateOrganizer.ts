@@ -5,6 +5,7 @@ import { logger } from './logger';
 import {Role} from '../models/types'
 
 interface OrganizerTokenPayload {
+  name: string; 
   id: string;
   sub: string;
   accountType: 'ORGANIZER';
@@ -45,6 +46,7 @@ export async function authenticateOrganizer(request: FastifyRequest, reply: Fast
     }
 
     request.organizer = {
+      name: organizer.organizationName, 
       id: organizer.id,
       tokenVersion: organizer.tokenVersion,
       role: organizer.role,

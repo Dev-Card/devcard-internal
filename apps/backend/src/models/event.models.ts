@@ -3,8 +3,8 @@ import { EventCategory, EventStatus, EventVisibility, RegistrationMode , EventRo
 
 //Need to add registrations model , Approved,Tickets sold 
 export interface IEvent extends Document {
-  organisationId: Types.ObjectId;
-
+  organiserId: Types.ObjectId;
+  organisationId: Types.ObjectId
   slug: string;
   name: string;
   tagline: string;
@@ -76,10 +76,15 @@ const eventSchema = new Schema<IEvent>(
   {
     organisationId: {
       type: Schema.Types.ObjectId,
-      ref: 'OrganizerProfile',
+      ref: 'Organisation',
       required: true,
     },
 
+    organiserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrganizerProfile',
+      required: true,
+    },
     slug: {
       type: String,
       required: true,
@@ -307,19 +312,17 @@ const eventSchema = new Schema<IEvent>(
 eventSchema.pre('validate', function () {
   if (
     this.isNew &&
-    !this.roles.some(
-      (member) =>
-        member.organizerId.toString() === this.organisationId.toString(),
-    )
+    !this.roles.some((m) => m.organizerId.toString() === this.organiserId.toString())
   ) {
     this.roles.push({
-      organizerId: this.organisationId,
+      organizerId: this.organiserId,
       role: EventRole.OWNER,
       createdAt: new Date(),
-      updatedAt: new Date()
+      updatedAt: new Date(),
     });
   }
 });
+
 eventSchema.index({ organisationId: 1, startsAt: 1 });
 eventSchema.index({ status: 1, startsAt: 1 });
 eventSchema.index({ featured: 1 })

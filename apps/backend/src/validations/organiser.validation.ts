@@ -95,4 +95,6 @@ const securityPinSchema = z.object({
     .regex(/^\d{6}$/, 'PIN must contain only digits'),
 });
 
+
+
 export { registerSchema , loginSchema, oauthCallbackSchema, verifyEmailSchema, resendVerificationSchema, securityPinSchema}

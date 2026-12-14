@@ -1,14 +1,45 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { loginSchema, oauthCallbackSchema, registerSchema, resendVerificationSchema, verifyEmailSchema,securityPinSchema } from '../validations/organiser.validation';
 import { handleDbError } from '../utils/error.util';
-import { comparePassword, comparePin, hashPassword, hashPin } from '../utils/encryption';
+import { comparePassword, comparePin, hashPassword, hashPin, encryptToken } from '../utils/encryption';
+import { 
+  createOrganisationSchema,
+  organisationParamsSchema,
+  inviteOrganisationMemberSchema,
+  createEventSchema,
+  createEventTemplateSchema,
+  createCustomDomainSchema,
+  verifyDomainParamsSchema,
+  updateLocalisationSettingsSchema,
+  createApiKeySchema,
+  deleteApiKeyParamsSchema,
+  searchOrganisationSchema,
+  createOrganisationJoinRequestSchema,
+  verifyOrganisationSchema,
+  organisationJoinRequestParamsSchema,
+  organisationJoinRequestDecisionSchema
+ } from '../validations/organisation.validation';
 import { logger } from '../utils/logger';
-import { Organizer } from '../models/organiser.model';
 import crypto from 'crypto'
 import bcrypt from 'bcryptjs';
 import config from '../config';
-import { sendVerificationEmail } from '../services/emailService';
+import mongoose from 'mongoose';
+import { resolveTxt } from 'node:dns/promises';
+import { DomainStatus , ApiKeyStatus, OrganisationVerificationStatus} from '../models/types';
+
+import { sendVerificationEmail , sendOrganisationInvitationEmail} from '../services/emailService';
 import { authenticateOrganizer } from '../utils/authenticateOrganizer';
+
+import { Organizer } from '../models/organiser.model';
+import { Organisation } from '../models/organisation.model';
+import { OrganisationInvitation } from '../models/organisation-invitation.model';
+import Event from '../models/event.models';
+import { EventTemplate } from '../models/event-template.model';
+import { CustomDomain } from '../models/custom-domain.model';
+import { LocalisationSettings } from '../models/localisation-settings.model';
+import { ApiKey } from '../models/api-key.model';
+import { AuditLog } from '../models/audit-log.model';
+import { OrganisationJoinRequest } from '../models/organisation-join-request.model';
 
 const cookieOptions = {
   path: '/',
@@ -32,6 +63,7 @@ function setAuthCookie(reply: FastifyReply, token: string) {
 const fakeHashPromise = hashPassword('any-fake-password');
 const redirectUri = `${config.backend_url}/auth/github/callback`;
 const googleredirectUri = `${config.backend_url}/auth/github/callback`;
+const verificationName = (domain: string) => `_lomoqo-verify.${domain}`;
 
 export async function organizerAuthRoutes(
   app: FastifyInstance,
@@ -188,7 +220,6 @@ export async function organizerAuthRoutes(
       organizer: {
         id: organizer.id,
         organizationName: organizer.organizationName,
-        type: organizer.type,
       },
     });
     } catch (err: unknown) {
@@ -817,7 +848,6 @@ export async function organizerAuthRoutes(
       id: organizer.id,
       email: organizer.email,
       organizationName: organizer.organizationName,
-      type: organizer.type,
       description: organizer.description,
       tokenVersion: organizer.tokenVersion,
       website: organizer.website,
@@ -1014,5 +1044,2011 @@ export async function organizerAuthRoutes(
   })
 }
 
+export async function organizerRoutes(
+  app: FastifyInstance,
+): Promise<void> {
+  app.get('/',
+    {
+      preHandler: authenticateOrganizer
+    },async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const organizerId = request.organizer.id;
 
+      const organisations = await Organisation.find({
+        'members.organizerId': organizerId,
+      }).lean()
 
+      const data = organisations.map((organisation) => ({
+        id: organisation._id.toString(),
+        name: organisation.name,
+        ownerUserId: organisation.ownerId.toString(),
+        logoColor: organisation.logoColor,
+        roleLabels: organisation.roleLabels,
+        capabilities: organisation.capabilities,
+        memberCount: organisation.members.length,
+        eventCount: organisation.events.length,
+        description: organisation.description,
+      }));
+
+      return reply.status(200).send({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.post('/',
+    {
+      preHandler: authenticateOrganizer
+    },async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = createOrganisationSchema.safeParse(request.body);
+      
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+      });
+      
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+      }
+      const organizerId = request.organizer.id;
+
+      const organisation = new Organisation({
+        name: parsed.data.name,
+        description: parsed.data.description, 
+        ownerId: organizerId 
+      })
+      await organisation.save()
+
+      return reply.status(200).send({
+        success: true,
+        message: "Organization created", 
+        organisation
+      })
+
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.get('/:organisationId',
+    {
+      preHandler: authenticateOrganizer
+    },async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = organisationParamsSchema.safeParse(request.params);
+      
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+      });
+      
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+      }
+      const organizerId = request.organizer.id;
+
+      const organisation = await Organisation.findById({
+        _id: parsed.data.organisationId
+      })
+
+      if(!organisation){
+        logger.warn('Organisation not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+        });
+      
+        return reply.status(400).send({
+          success: false, 
+          error: 'Organisation not found', 
+        });
+      }
+
+      const isOwner = organisation.ownerId.toString() === organizerId;
+
+      const isMember = organisation.members.some(
+        (member) => member.organizerId.toString() === organizerId,
+      );
+
+      if (!isOwner && !isMember) {
+        logger.error('Organizer does not have access to this organisation', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+          organizerId,
+          organisationId: parsed.data.organisationId,
+        });
+
+        return reply.status(403).send({
+          success: false,
+          message: 'You do not have permission to access this organisation',
+        });
+      }
+
+      return reply.status(200).send({
+        success: true,
+        message: "Organization fetched", 
+        organisation
+      })
+
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.get(
+    '/:organisationId/members',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('Validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        );
+
+        if (!organisation) {
+          logger.warn('Organisation not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          logger.warn('Organizer does not have access to this organisation', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        await organisation.populate([
+          { path: 'members.organizerId' },
+          { path: 'members.assignedBy' },
+        ]);
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Organisation members fetched successfully',
+          data: organisation.members,
+        });
+
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:organisationId/members',
+    {
+      preHandler: authenticateOrganizer
+    },async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsed = organisationParamsSchema.safeParse(request.params);
+      
+      if (!parsed.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+      });
+      
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsed.error.flatten(),
+        });
+      }
+      const parsedBody = inviteOrganisationMemberSchema.safeParse(request.body);
+      
+      if (!parsedBody.success) {
+        logger.warn('validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+      });
+      
+        return reply.status(400).send({
+          success: false, 
+          error: 'validation failed', 
+          message: parsedBody.error.flatten(),
+        });
+      }
+      const organisation = await Organisation.findById(parsed.data.organisationId); 
+
+      if (!organisation) {
+        logger.warn('Organisation not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          organisationId: parsed.data.organisationId,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'Organisation not found',
+        });
+      }
+
+      const {name, email , organizerIdFromFrontend, role} = parsedBody.data; 
+      const organizerId = request.organizer.id;
+
+      const user = await Organizer.findById(organizerIdFromFrontend)
+
+      if (!user) {
+        logger.warn('Organizer not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          organizerId: organizerIdFromFrontend,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'Organizer not found',
+          message: 'The organizer you are trying to invite does not exist.',
+        });
+      }
+
+      const isOwner = organisation.ownerId.toString() === organizerId;
+
+      const isMember = organisation.members.some(
+        (member) => member.organizerId.toString() === organizerId,
+      );
+
+      if (!isOwner && !isMember) {
+        logger.error('User does not have access to this organisation', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 403,
+          organizerId,
+          organisationId: parsed.data.organisationId,
+        });
+
+        return reply.status(403).send({
+          success: false,
+          message: 'You do not have permission to access this organisation',
+        });
+      }
+
+      const existingMember = organisation.members.some(
+        (member) =>
+          member.organizerId.toString() === organizerIdFromFrontend,
+      );
+
+      if (existingMember) {
+        logger.warn('Organizer is already a member', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 409,
+          organizerId: organizerIdFromFrontend,
+          organisationId: parsed.data.organisationId,
+        });
+
+        return reply.status(409).send({
+          success: false,
+          message: 'Organizer is already a member of this organisation',
+        });
+      }
+
+      if (user.email !== email.toLowerCase().trim()) {
+        logger.warn('Invitation email does not match organizer email', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          organizerId: organizerIdFromFrontend,
+        });
+
+        return reply.status(400).send({
+          success: false,
+          message: 'The provided email does not match the organizer account',
+        });
+      }
+
+      const invitationToken = crypto.randomBytes(32).toString('hex');
+      const hashedToken =  encryptToken(invitationToken)
+
+      await OrganisationInvitation.create({
+        organisationId: organisation._id,
+        organizerId: user._id,
+        email: user.email,
+        name,
+        role,
+        invitedBy: organizerId,
+        tokenHash: hashedToken,
+        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+      });
+
+      await sendOrganisationInvitationEmail({
+        email: user.email,
+        name,
+        organisationName: organisation.name,
+        invitedBy: request.organizer.name,
+        invitationToken,
+      });
+
+      return reply.status(200).send({
+        success: true,
+        message: "Invitation email sent", 
+      })
+
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.get(
+    '/:organisationId/events',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('Validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        ).populate('events.eventId');
+
+        if (!organisation) {
+          logger.warn('Organisation not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          logger.warn('Organizer does not have access to this organisation', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Organisation events fetched successfully',
+          data: organisation.events,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/:organisationId/events',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('Validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = createEventSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('Validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+        const organisationId = parsedParams.data.organisationId;
+
+        const organisation = await Organisation.findById(organisationId);
+
+        if (!organisation) {
+          logger.warn('Organisation not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            organisationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isMember) {
+          logger.warn('Organizer does not have access to this organisation', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId,
+            organisationId,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to create events in this organisation',
+          });
+        }
+
+        const session = await mongoose.startSession();
+
+        try {
+          session.startTransaction();
+
+          const event = new Event({
+            ...parsedBody.data,
+            organisationId: organisation._id,
+            organiserId: organizerId,
+          });
+
+          await event.save({ session });
+
+          organisation.events.push({
+            eventId: event._id,
+            createdAt: new Date(),
+            endedAt: null,
+          });
+
+          await organisation.save({ session });
+
+          await session.commitTransaction();
+
+          return reply.status(201).send({
+            success: true,
+            message: 'Event created successfully',
+            data: event,
+          });
+        } catch (error) {
+          await session.abortTransaction();
+          throw error;
+        } finally {
+          await session.endSession();
+        }
+
+        return reply.status(201).send({
+          success: true,
+          message: 'Event created successfully',
+          data: event,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get(
+    '/:organisationId/event-templates',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('Validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        );
+
+        if (!organisation) {
+          logger.warn('Organisation not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          logger.warn('Organizer does not have access to this organisation', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const eventTemplates = await EventTemplate.find({
+          organisationId: organisation._id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Organisation event templates fetched successfully',
+          data: eventTemplates,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get(
+    '/:organisationId/domains',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        );
+
+        if (!organisation) {
+          logger.warn('Organisation not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          logger.warn('Organizer does not have access to this organisation', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const domains = await CustomDomain.find({
+          organisationId: organisation._id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Organisation domains fetched successfully',
+          data: domains,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/:organisationId/domains',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = organisationParamsSchema.safeParse(request.params);
+        const parsedBody = createCustomDomainSchema.safeParse(request.body);
+
+        if (!parsedParams.success || !parsedBody.success) {
+          const error = parsedParams.error?.flatten() ?? parsedBody.error?.flatten();
+
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error,
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: error,
+          });
+        }
+
+        const organizerId = request.organizer.id;
+        const organisation = await Organisation.findById(
+          parsedParams.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const { domain: domainName } = parsedBody.data;
+
+        const verifiedDomain = await CustomDomain.exists({
+          domain: domainName,
+          status: DomainStatus.VERIFIED,
+        });
+
+        if (verifiedDomain) {
+          return reply.status(409).send({
+            success: false,
+            message: 'This domain is already registered',
+          });
+        }
+
+        let domain = await CustomDomain.findOne({
+          organisationId: organisation._id,
+          domain: domainName,
+        });
+        const isNew = !domain;
+
+        if (!domain) {
+          domain = await CustomDomain.create({
+            organisationId: organisation._id,
+            domain: domainName,
+            verificationRecord: crypto.randomBytes(16).toString('hex'),
+          });
+        }
+
+        return reply.status(isNew ? 201 : 200).send({
+          success: true,
+          message: 'Add this DNS record, then verify the domain',
+          data: {
+            domainId: domain._id,
+            domain: domain.domain,
+            status: domain.status,
+            dnsRecord: {
+              type: 'TXT',
+              name: verificationName(domain.domain),
+              value: domain.verificationRecord,
+            },
+          },
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/:organisationId/event-templates',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const parsedBody = createEventTemplateSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        );
+
+        if (!organisation) {
+          logger.warn('Organisation not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          logger.warn('Organizer does not have access to this organisation', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId,
+            organisationId: parsed.data.organisationId,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const eventTemplate = new EventTemplate({
+          organisationId: organisation._id,
+          name: parsedBody.data.name,
+          description: parsedBody.data.description,
+        });
+
+        await eventTemplate.save();
+
+        return reply.status(201).send({
+          success: true,
+          message: 'Event template created successfully',
+          data: eventTemplate,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/:organisationId/domains/:domainId/verify',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = verifyDomainParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const { organisationId, domainId } = parsedParams.data;
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(organisationId);
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        // filter by organisationId too, or one org can verify another's domain
+        const domain = await CustomDomain.findOne({
+          _id: domainId,
+          organisationId,
+        });
+
+        if (!domain) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Domain not found',
+          });
+        }
+
+        if (domain.status === DomainStatus.VERIFIED) {
+          return reply.status(200).send({
+            success: true,
+            message: 'Domain already verified',
+            data: domain,
+          });
+        }
+
+        let records: string[][] = [];
+
+        try {
+          records = await resolveTxt(`_lomoqo-verify.${domain.domain}`);
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+
+          if (code !== 'ENOTFOUND' && code !== 'ENODATA') {
+            logger.error('DNS lookup failed', { domain: domain.domain, code });
+
+            return reply.status(503).send({
+              success: false,
+              message: 'DNS lookup failed, please try again',
+            });
+          }
+        }
+
+        const isVerified = records.some(
+          (chunks) => chunks.join('') === domain.verificationRecord,
+        );
+
+        if (!isVerified) {
+          return reply.status(400).send({
+            success: false,
+            message: 'TXT record not found yet. DNS changes can take a while.',
+          });
+        }
+
+        domain.status = DomainStatus.VERIFIED;
+        domain.verifiedAt = new Date();
+        await domain.save();
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Domain verified successfully',
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get(
+    '/:organisationId/localisation',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const localisation = await LocalisationSettings.findOneAndUpdate(
+          { organisationId: organisation._id },
+          {
+            $setOnInsert: {
+              defaultLocale: 'en-IN',
+              enabledLocales: ['en-IN'],
+              autoTranslate: false,
+            },
+          },
+          {
+            new: true,
+            upsert: true,
+            runValidators: true,
+          },
+        );
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Localisation settings fetched successfully',
+          data: localisation,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch(
+    '/:organisationId/localisation',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateLocalisationSettingsSchema.safeParse(
+          request.body,
+        );
+
+        if (!parsedBody.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsedParams.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to update this organisation',
+          });
+        }
+
+        const localisation = await LocalisationSettings.findOneAndUpdate(
+          { organisationId: organisation._id },
+          {
+            $set: parsedBody.data,
+            $setOnInsert: {
+              defaultLocale: 'en-IN',
+              enabledLocales: ['en-IN'],
+              autoTranslate: false,
+            },
+          },
+          {
+            new: true,
+            upsert: true,
+            runValidators: true,
+          },
+        );
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Localisation settings updated successfully',
+          data: localisation,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get(
+    '/:organisationId/api-keys',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const apiKeys = await ApiKey.find({
+          organisationId: organisation._id,
+        })
+          .select('-keyHash')
+          .sort({ createdAt: -1 });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'API keys fetched successfully',
+          data: apiKeys,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/:organisationId/api-keys',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = createApiKeySchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsedParams.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const rawApiKey = `lomoqo_${crypto.randomBytes(32).toString('hex')}`;
+
+        const keyHash = crypto
+          .createHash('sha256')
+          .update(rawApiKey)
+          .digest('hex');
+
+        const keyPreview = `${rawApiKey.slice(0, 12)}...${rawApiKey.slice(-4)}`;
+
+        const apiKey = new ApiKey({
+          organisationId: organisation._id,
+          name: parsedBody.data.name,
+          keyHash,
+          keyPreview,
+          scopes: parsedBody.data.scopes,
+        });
+
+        await apiKey.save();
+
+        return reply.status(201).send({
+          success: true,
+          message: 'API key created successfully',
+          data: {
+            id: apiKey._id,
+            name: apiKey.name,
+            key: rawApiKey,
+            keyPreview: apiKey.keyPreview,
+            scopes: apiKey.scopes,
+            status: apiKey.status,
+            createdAt: apiKey.createdAt,
+          },
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.delete(
+    '/:organisationId/api-keys/:keyId',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = deleteApiKeyParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsedParams.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const apiKey = await ApiKey.findOne({
+          _id: parsedParams.data.keyId,
+          organisationId: organisation._id,
+        });
+
+        if (!apiKey) {
+          return reply.status(404).send({
+            success: false,
+            error: 'API key not found',
+          });
+        }
+
+        if (apiKey.status === ApiKeyStatus.REVOKED) {
+          return reply.status(409).send({
+            success: false,
+            message: 'API key has already been revoked',
+          });
+        }
+
+        apiKey.status = ApiKeyStatus.REVOKED;
+        apiKey.revokedAt = new Date();
+
+        await apiKey.save();
+
+        return reply.status(200).send({
+          success: true,
+          message: 'API key revoked successfully',
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get(
+    '/:organisationId/audit',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsed.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (!isOwner && !isMember) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to access this organisation',
+          });
+        }
+
+        const auditLogs = await AuditLog.find({
+          organisationId: organisation._id,
+        }).sort({ createdAt: -1 });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Audit logs fetched successfully',
+          data: auditLogs,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get(
+    '/organisations/search',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = searchOrganisationSchema.safeParse(request.query);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const { search } = parsed.data;
+        const organizerId = request.organizer.id;
+
+        const escapedSearch = search?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+        const organisations = await Organisation.find({
+          name: { $regex: escapedSearch, $options: 'i' },
+          verificationStatus: OrganisationVerificationStatus.APPROVED,
+        })
+          .select('name description logoColor logoUrl members')
+          .lean();
+
+        const data = organisations.map((organisation) => {
+          const membership = organisation.members.find(
+            (member) => member.organizerId.toString() === organizerId,
+          );
+
+          return {
+            id: organisation._id.toString(),
+            name: organisation.name,
+            description: organisation.description,
+            logoColor: organisation.logoColor,
+            logoUrl: organisation.logoUrl,
+            membershipStatus: membership ? 'MEMBER' : 'NOT_MEMBER',
+          };
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Organisations fetched successfully',
+          data,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/:organisationId/join-requests',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = createOrganisationJoinRequestSchema.safeParse(
+          request.body,
+        );
+
+        if (!parsedBody.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsedParams.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isMember = organisation.members.some(
+          (member) => member.organizerId.toString() === organizerId,
+        );
+
+        if (isMember) {
+          return reply.status(409).send({
+            success: false,
+            message: 'You are already a member of this organisation',
+          });
+        }
+
+        const existingRequest = await OrganisationJoinRequest.findOne({
+          organisationId: organisation._id,
+          organizerId,
+          status: 'PENDING',
+        });
+
+        if (existingRequest) {
+          return reply.status(409).send({
+            success: false,
+            message: 'You already have a pending join request',
+          });
+        }
+
+        const joinRequest = new OrganisationJoinRequest({
+          organisationId: organisation._id,
+          organizerId,
+          message: parsedBody.data.message,
+          requestedRole: parsedBody.data.requestedRole,
+          status: 'PENDING',
+        });
+
+        await joinRequest.save();
+
+        return reply.status(201).send({
+          success: true,
+          message: 'Organisation join request submitted successfully',
+          data: joinRequest,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+}
+
+export async function organizerAdiminRoutes(
+  app: FastifyInstance,
+): Promise<void> {
+
+  app.get(
+    '/admin/organisations/queue',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const organizer = request.organizer; 
+
+        if (organizer.role !== 'SUPERADMIN') {
+          logger.warn('Unauthorized access attempt', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            error: 'Forbidden',
+            message: 'You do not have permission to perform this action.',
+          });
+        }
+
+        const organisations = await Organisation.find({
+          verificationStatus: OrganisationVerificationStatus.PENDING,
+        })
+          .populate('ownerId', 'organizationName email')
+          .sort({ createdAt: -1 })
+          .lean();
+
+        const data = organisations.map((organisation) => ({
+          id: organisation._id.toString(),
+          name: organisation.name,
+          description: organisation.description,
+          logoUrl: organisation.logoUrl,
+          logoColor: organisation.logoColor,
+          website: organisation.website,
+          owner: organisation.ownerId,
+          createdAt: organisation.createdAt,
+          verificationStatus: organisation.verificationStatus,
+        }));
+
+        return reply.status(200).send({
+          success: true,
+          data,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/admin/organisations/:organisationId/verify',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+
+        const organizer = request.organizer; 
+        if (organizer.role !== 'SUPERADMIN') {
+          logger.warn('Unauthorized access attempt', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            error: 'Forbidden',
+            message: 'You do not have permission to perform this action.',
+          });
+        }
+
+        const parsedParams = organisationParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = verifyOrganisationSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const organisation = await Organisation.findById(
+          parsedParams.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        organisation.verificationStatus = parsedBody.data.decision
+        await organisation.save();
+
+        return reply.status(200).send({
+          success: true,
+          message: `Organisation ${parsedBody.data.decision.toLowerCase()}d successfully`,
+          data: {
+            id: organisation._id.toString(),
+            name: organisation.name,
+            ownerUserId: organisation.ownerId.toString(),
+            logoColor: organisation.logoColor,
+            roleLabels: organisation.roleLabels,
+            capabilities: organisation.capabilities,
+            memberCount: organisation.members.length,
+            eventCount: organisation.events.length,
+            description: organisation.description,
+          },
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post(
+    '/:organisationId/join-requests/:requestId/decision',
+    {
+      preHandler: authenticateOrganizer,
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = organisationJoinRequestParamsSchema.safeParse(
+          request.params,
+        );
+
+        if (!parsedParams.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = organisationJoinRequestDecisionSchema.safeParse(
+          request.body,
+        );
+
+        if (!parsedBody.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const organizerId = request.organizer.id;
+
+        const organisation = await Organisation.findById(
+          parsedParams.data.organisationId,
+        );
+
+        if (!organisation) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Organisation not found',
+          });
+        }
+
+        const isOwner = organisation.ownerId.toString() === organizerId;
+
+        const isMember = organisation.members.some(
+          (member) =>
+            member.organizerId.toString() === organizerId &&
+            ['OWNER', 'CO_OWNER', 'SUPER_ADMIN', 'ADMIN'].includes(member.role),
+        );
+
+        if (!isOwner && !isMember) {
+          logger.warn('Unauthorized organisation join request decision', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to perform this action.',
+          });
+        }
+
+        const joinRequest = await OrganisationJoinRequest.findOne({
+          _id: parsedParams.data.requestId,
+          organisationId: organisation._id,
+        });
+
+        if (!joinRequest) {
+          return reply.status(404).send({
+            success: false,
+            error: 'Join request not found',
+          });
+        }
+
+        if (joinRequest.status !== 'PENDING') {
+          return reply.status(409).send({
+            success: false,
+            message: 'This join request has already been processed',
+          });
+        }
+
+        if (parsedBody.data.decision === 'APPROVE') {
+          const alreadyMember = organisation.members.some(
+            (member) =>
+              member.organizerId.toString() === joinRequest.organizerId.toString(),
+          );
+
+          if (!alreadyMember) {
+            organisation.members.push({
+              organizerId: joinRequest.organizerId,
+              role: joinRequest.requestedRole,
+              createdAt: new Date(),
+              assignedBy: new mongoose.Types.ObjectId(organizerId),
+            });
+
+            await organisation.save();
+          }
+
+          joinRequest.status = 'APPROVED';
+        } else {
+          joinRequest.status = 'REJECTED';
+        }
+
+        joinRequest.reviewedBy = new mongoose.Types.ObjectId(organizerId);
+        joinRequest.reviewedAt = new Date();
+
+        await joinRequest.save();
+
+        return reply.status(200).send({
+          success: true,
+          message: `Join request ${parsedBody.data.decision.toLowerCase()}d successfully`,
+          data: joinRequest,
+        });
+      } catch (error) {
+        handleDbError(error, request, reply);
+      }
+    },
+  );
+}

@@ -10,7 +10,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, {type FastifyInstance, type FastifyReply, type FastifyRequest} from 'fastify';
 
 import { extractRawJwt, blocklistKey } from './utils/jwt.js';
-import { organizerAuthRoutes } from './routes/organiser.js';
+import { organizerAdiminRoutes, organizerAuthRoutes, organizerRoutes } from './routes/organiser.js';
 import mongoose from 'mongoose';
 
 import type { AuthenticatedUser } from './types/fastify.js';
@@ -142,6 +142,8 @@ await app.register(swaggerUI, { routePrefix: '/docs' });
   // await app.register(teamRoutes, { prefix: '/api/teams' });
   // await app.register(webhookRoutes, { prefix: '/api/webhooks' });
   await app.register(organizerAuthRoutes, {prefix: '/organizers'})
+  await app.register(organizerRoutes, {prefix: '/organisations'})
+  await app.register(organizerAdiminRoutes, {prefix: '/admin/organisation'})
   await app.register(eventPublicRoutes, {prefix: '/public/events'})
   await app.register(eventRoutes, {prefix: '/events'})
   

@@ -489,10 +489,9 @@ export async function eventPublicRoutes(
       eventId: event._id,
       ownerUserId: request.organizer.id,
       answers: parsedBody.data.answers, 
-      holderName: userDetails?.organizationName,
+      holderName: request.organizer.name,
       holderEmail: userDetails?.email,
       phone : userDetails?.phoneNumber, 
-      institution : userDetails?.institution, 
       jobTitle : userDetails?.jobTitle, 
     })
 
@@ -699,7 +698,7 @@ export async function eventPublicRoutes(
                 workshopId: workshop._id,
                 eventId: event._id,
                 ownerUserId: request.organizer.id,
-                holderName: userDetails?.organizationName,
+                holderName: request.organizer.name,
                 holderEmail: userDetails?.email,
                 phone: userDetails?.phoneNumber,
                 status: 'CONFIRMED',
@@ -4410,6 +4409,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       const workshop = new Workshop({
         eventId: event._id,
         createdBy: event.organisationId,
+        organiserId: request.organizer.id,
         title,
         description,
         startsAt,

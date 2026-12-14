@@ -1,5 +1,5 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
-import { OrganizerType, Role  } from "./types"; 
+import { Role  } from "./types"; 
 
 const isValidUrl = (value: string): boolean => {
   try {
@@ -27,10 +27,6 @@ const OrganizerProfileSchema = new Schema(
         type: String,
         required: true,
         trim: true 
-    },
-    type: { 
-      type: String,
-      enum: Object.values(OrganizerType),
     },
     description: { 
         type: String,
@@ -77,7 +73,6 @@ const OrganizerProfileSchema = new Schema(
       sparse: true,
     },
     phoneNumber: { type: String, trim: true, default: '' },
-    institution: { type: String, trim: true, default: '' },
     jobTitle: { type: String, trim: true, default: '' },
     city: { type: String, trim: true, default: null },
     country: { type: String, trim: true, default: null },
