@@ -39,7 +39,20 @@ import {
   createCommunicationSchema,
   eventIdAndCertificateIdSchema,
   generateCertificatesSchema,
-  createBadgePrintJobSchema
+  createBadgePrintJobSchema,
+  createSpeakerApplicationSchema,
+  createSponsorApplicationSchema,
+  addEventRoleSchema,
+  deleteEventRoleParamsSchema,
+  updateEventMemberRoleSchema,
+  eventMemberParamsSchema,
+  eventIdAndSessionIdSchema,
+  updateAgendaSessionSchema,
+  updateSpeakerFormSchema,
+  speakerInvitationSchema,
+  speakerApplicationParamsSchema,
+  updateSponsorFormSchema,
+  sponsorApplicationParamsSchema
  } from '../validations/event.validation';
 import mongoose from 'mongoose'
 import { Types } from 'mongoose';
@@ -63,7 +76,11 @@ import {
   CommunicationStatus,
   CertificateStatus,
   CertificateTemplateStatus,
-  BadgeJobStatus
+  EventRole,
+  SpeakerApplicationStatus,
+  SpeakerInvitationStatus,
+  SponsorApplicationStatus,
+  SponserInvitationStatus
 } from '../models/types';
 
 import crypto from 'node:crypto';
@@ -78,6 +95,8 @@ import {
   sendRegistrationCancellationEmail,
   sendTicketRevokedEmail,
   sendReisueEmail,
+  sendSpeakerInvitationEmail,
+  sendSponsorInvitationEmail
 } from '../services/emailService';
 
 import Order from '../models/order.model';
@@ -104,7 +123,10 @@ import { CertificateTemplate } from '../models/certificateTemplate.model';
 import { Certificate } from '../models/certificate.model';
 import { CertificateIssueJob } from '../models/certificateIssueJob';
 import { BadgePrintJob } from '../models/BadgePrintJob.model';
-
+import { SpeakerForm } from '../models/speaker-form.model';
+import { SpeakerApplication } from '../models/speaker-application.model';
+import { SponsorApplication } from '../models/sponsor-application.model';
+import { SponsorFormConfig } from '../models/sponsor-form.model';
 
 interface OrganizerEventFilters {
   search?: string;
@@ -921,6 +943,512 @@ export async function eventPublicRoutes(
       handleDbError(error, request, reply)
     }
   })
+
+  app.get('/:slug/venue', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = slugSchema.safeParse(request.params);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const event  = await Event.findOne({
+      slug: parsed.data.slug,
+      status: {$nin : excludedStatuses},
+      isVerified: true,
+    });
+
+    if(!event){
+      logger.warn('No event found',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Event not found', 
+      })
+    }
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Event found", 
+      data: {
+        venueName: event.venueName,
+        venueCity: event.venueCity,
+        venueAddress: event.venueAddress,
+      },
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.get('/:slug/ticket-types', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = slugSchema.safeParse(request.params);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const event  = await Event.findOne({
+      slug: parsed.data.slug,
+      status: {$nin : excludedStatuses},
+      isVerified: true,
+    });
+
+    if(!event){
+      logger.warn('No event found',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Event not found', 
+      })
+    }
+
+    const ticketType = await TicketType.find({
+      eventId: event._id
+    })
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Ticket type found", 
+      ticketType
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+  
+  app.get('/:slug/speaker-form', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = slugSchema.safeParse(request.params);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const event  = await Event.findOne({
+      slug: parsed.data.slug,
+      status: {$nin : excludedStatuses},
+      isVerified: true,
+    });
+
+    if(!event){
+      logger.warn('No event found',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Event not found', 
+      })
+    }
+
+    const speakerForm = await SpeakerForm.findOne({
+      eventId: event._id
+    })
+
+    if(!speakerForm){
+      logger.warn('Speaker form not found for event',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+        eventId: event._id
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Speaker form not found for event', 
+      })
+    }
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Event found", 
+      speakerForm
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.post(
+    '/:slug/speaker-applications',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = slugSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('speaker application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = createSpeakerApplicationSchema.safeParse(
+          request.body,
+        );
+
+        if (!parsedBody.success) {
+          logger.warn('speaker application validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          slug: parsedParams.data.slug,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('speaker application event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Not found',
+            message: 'Event not found',
+          });
+        }
+
+        const speakerForm = await SpeakerForm.findOne({
+          eventId: event._id,
+          enabled: true,
+        });
+
+        if (!speakerForm) {
+          logger.warn('speaker application form unavailable', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            eventId: event.id,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'Not found',
+            message: 'Speaker applications are not currently available for this event.',
+          });
+        }
+
+        if (
+          speakerForm.deadline &&
+          speakerForm.deadline.getTime() < Date.now()
+        ) {
+          logger.warn('speaker application deadline passed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            eventId: event.id,
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Application closed',
+            message: 'The speaker application deadline has passed.',
+          });
+        }
+
+        const speakerApplication = await SpeakerApplication.create({
+          eventId: event._id,
+          ...parsedBody.data,
+        });
+
+        logger.info('speaker application submitted', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 201,
+          eventId: event.id,
+          applicationId: speakerApplication.id,
+        });
+
+        return reply.status(201).send({
+          success: true,
+          message: 'Speaker application submitted successfully.',
+          data: speakerApplication,
+        });
+      } catch (error) {
+        logger.error('failed to submit speaker application', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get('/:slug/sponsors', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = slugSchema.safeParse(request.params);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const event  = await Event.findOne({
+      slug: parsed.data.slug,
+      status: {$nin : excludedStatuses},
+      isVerified: true,
+    });
+
+    if(!event){
+      logger.warn('No event found',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Event not found', 
+      })
+    }
+
+    const sponsors = await Sponsor.find({
+      eventId: event._id
+    })
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Sponsor found", 
+      sponsors
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.get('/:slug/sponsor-form', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = slugSchema.safeParse(request.params);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const event  = await Event.findOne({
+      slug: parsed.data.slug,
+      status: {$nin : excludedStatuses},
+      isVerified: true,
+    });
+
+    if(!event){
+      logger.warn('No event found',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Event not found', 
+      })
+    }
+
+    const sponsorForm = await SponsorFormConfig.findOne({
+      eventId: event._id,
+    });
+
+    if(!sponsorForm){
+      logger.warn('Sponsor form not found',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Sponsor form not found', 
+      })
+    }
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Sponsor form found", 
+      sponsorForm
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.post(
+    '/:slug/sponsor-applications',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = slugSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('sponsor application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = createSponsorApplicationSchema.safeParse(
+          request.body,
+        );
+
+        if (!parsedBody.success) {
+          logger.warn('sponsor application validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'Validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          slug: parsedParams.data.slug,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('sponsor application event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const sponsorApplication = await SponsorApplication.create({
+          eventId: event._id,
+          ...parsedBody.data,
+        });
+
+        logger.info('sponsor application submitted', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 201,
+          eventId: event.id,
+          applicationId: sponsorApplication.id,
+        });
+
+        return reply.status(201).send({
+          success: true,
+          message: 'Sponsor application submitted successfully',
+          data: sponsorApplication,
+        });
+      } catch (error) {
+        logger.error('failed to submit sponsor application', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
 }
 
 export async function eventRoutes(app: FastifyInstance): Promise<void> {
@@ -6707,4 +7235,3009 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       handleDbError(error, request, reply);
     }
   });
+
+  //////
+  app.get('/:eventId/venue', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
+    try {
+    const parsed = eventIdSchema.safeParse(request.params);
+
+    if (!parsed.success) {
+      logger.warn('validation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: parsed.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false, 
+        error: 'validation failed', 
+        message: parsed.error.flatten(),
+      });
+    }
+
+    const event  = await Event.findOne({
+      _id: parsed.data.eventId,
+      status: {$nin : excludedStatuses},
+      isVerified: true,
+    });
+
+    if(!event){
+      logger.warn('No event found',{
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+      })
+
+      return reply.status(404).send({
+        success: false, 
+        message: 'Event not found', 
+      })
+    }
+
+    return reply.status(200).send({
+      success: true, 
+      message: "Event found", 
+      data: {
+        venueName: event.venueName,
+        venueCity: event.venueCity,
+        venueAddress: event.venueAddress,
+      },
+    })
+    } catch (error) {
+      handleDbError(error, request, reply)
+    }
+  })
+
+  app.get('/:eventId/members',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = eventIdSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsed.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('No event found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event found',
+          data: {
+            venueName: event.venueName,
+            venueCity: event.venueCity,
+            venueAddress: event.venueAddress,
+          },
+        });
+      } catch (error) {
+        logger.error('Failed to fetch event members', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get('/:eventId/access', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = eventIdSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsed.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('No event found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const organizerRole = event.roles.find(
+          (role) => role.organizerId.toString() === request.organizer.id,
+        );
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event access fetched successfully',
+          data: {
+            eventId: event.id,
+            hasAccess: !!organizerRole,
+            role: organizerRole?.role ?? null,
+          },
+        });
+      } catch (error) {
+        logger.error('Failed to fetch event access', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:eventId/access/roles',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('event role params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = addEventRoleSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('event role validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          logger.warn('organizer has no event access', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event roles',
+          });
+        }
+
+        const assignableRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        if (!assignableRoles[currentOrganizerRole.role].includes(parsedBody.data.role)) {
+          logger.warn('unauthorized event role assignment', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            requestedRole: parsedBody.data.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot assign this event role',
+          });
+        }
+
+        const alreadyAssigned = event.roles.some(
+          (item) =>
+            item.organizerId.toString() === parsedBody.data.organizerId,
+        );
+
+        if (alreadyAssigned) {
+          logger.warn('organizer already assigned to event', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 409,
+            organizerId: parsedBody.data.organizerId,
+          });
+
+          return reply.status(409).send({
+            success: false,
+            message: 'Organizer already has a role in this event',
+          });
+        }
+
+        event.roles.push({
+          organizerId: new mongoose.Types.ObjectId(parsedBody.data.organizerId),
+          role: parsedBody.data.role,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          assignedBy: new mongoose.Types.ObjectId(request.organizer.id)
+        });
+
+        await event.save();
+
+        logger.info('event role assigned successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 201,
+          eventId: event.id,
+          organizerId: parsedBody.data.organizerId,
+          assignedRole: parsedBody.data.role,
+        });
+
+        return reply.status(201).send({
+          success: true,
+          message: 'Event role assigned successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsedBody.data.organizerId,
+            role: parsedBody.data.role,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to assign event role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/roles',{ preHandler: authenticateOrganizer },  async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('event role params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = addEventRoleSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('event role validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event roles',
+          });
+        }
+
+        const assignableRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        if (!assignableRoles[currentOrganizerRole.role].includes(parsedBody.data.role)) {
+          logger.warn('unauthorized event role update', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            requestedRole: parsedBody.data.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot assign this event role',
+          });
+        }
+
+        const targetRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === parsedBody.data.organizerId,
+        );
+
+        if (!targetRole) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Organizer role not found',
+          });
+        }
+
+        if (targetRole.role === EventRole.OWNER) {
+          return reply.status(403).send({
+            success: false,
+            message: 'Owner role cannot be changed',
+          });
+        }
+
+        targetRole.role = parsedBody.data.role;
+
+        await event.save();
+
+        logger.info('event role updated successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          organizerId: parsedBody.data.organizerId,
+          updatedRole: parsedBody.data.role,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event role updated successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsedBody.data.organizerId,
+            role: targetRole.role,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to update event role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.delete('/:eventId/roles/:organizerId',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = deleteEventRoleParamsSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('event role params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsed.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          logger.warn('organizer has no event access', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event roles',
+          });
+        }
+
+        const allowedRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        const targetRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === parsed.data.organizerId,
+        );
+
+        if (!targetRole) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Organizer role not found',
+          });
+        }
+
+        if (targetRole.role === EventRole.OWNER) {
+          return reply.status(403).send({
+            success: false,
+            message: 'Owner role cannot be removed',
+          });
+        }
+
+        if (!allowedRoles[currentOrganizerRole.role].includes(targetRole.role)) {
+          logger.warn('unauthorized event role removal', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            targetRole: targetRole.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot remove this event role',
+          });
+        }
+
+        event.roles = event.roles.filter(
+          (item) =>
+            item.organizerId.toString() !== parsed.data.organizerId,
+        );
+
+        await event.save();
+
+        logger.info('event role removed successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          organizerId: parsed.data.organizerId,
+          removedRole: targetRole.role,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event role removed successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsed.data.organizerId,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to remove event role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+  //TODO: Need to have discussion
+  app.post('/:eventId/members', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = eventIdSchema.safeParse(request.params);
+
+        if (!parsed.success) {
+          logger.warn('validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsed.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('No event found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const organizerRole = event.roles.find(
+          (role) => role.organizerId.toString() === request.organizer.id,
+        );
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event access fetched successfully',
+          data: {
+            eventId: event.id,
+            hasAccess: !!organizerRole,
+            role: organizerRole?.role ?? null,
+          },
+        });
+      } catch (error) {
+        logger.error('Failed to fetch event access', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/members/:memberId', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventMemberParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('event member params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateEventMemberRoleSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('event member role validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event members',
+          });
+        }
+
+        const assignableRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        if (
+          !assignableRoles[currentOrganizerRole.role].includes(
+            parsedBody.data.role,
+          )
+        ) {
+          logger.warn('unauthorized event member role update', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            requestedRole: parsedBody.data.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot assign this event role',
+          });
+        }
+
+        const targetRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === parsedParams.data.memberId,
+        );
+
+        if (!targetRole) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Event member not found',
+          });
+        }
+
+        if (targetRole.role === EventRole.OWNER) {
+          return reply.status(403).send({
+            success: false,
+            message: 'Owner role cannot be changed',
+          });
+        }
+
+        targetRole.role = parsedBody.data.role;
+
+        await event.save();
+
+        logger.info('event member role updated', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          memberId: parsedParams.data.memberId,
+          role: parsedBody.data.role,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event member role updated successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsedParams.data.memberId,
+            role: targetRole.role,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to update event member role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/members/:memberId', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventMemberParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('event member params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateEventMemberRoleSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('event member role validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event members',
+          });
+        }
+
+        const assignableRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        if (
+          !assignableRoles[currentOrganizerRole.role].includes(
+            parsedBody.data.role,
+          )
+        ) {
+          logger.warn('unauthorized event member role update', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            requestedRole: parsedBody.data.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot assign this event role',
+          });
+        }
+
+        const targetRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === parsedParams.data.memberId,
+        );
+
+        if (!targetRole) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Event member not found',
+          });
+        }
+
+        if (targetRole.role === EventRole.OWNER) {
+          return reply.status(403).send({
+            success: false,
+            message: 'Owner role cannot be changed',
+          });
+        }
+
+        targetRole.role = parsedBody.data.role;
+
+        await event.save();
+
+        logger.info('event member role updated', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          memberId: parsedParams.data.memberId,
+          role: parsedBody.data.role,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event member role updated successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsedParams.data.memberId,
+            role: targetRole.role,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to update event member role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/agenda/:sessionId', { preHandler: authenticateOrganizer },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdAndSessionIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('agenda session params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateAgendaSessionSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('agenda session validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const organizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !organizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(organizerRole.role)
+        ) {
+          logger.warn('unauthorized agenda session update', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: request.organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage the event agenda',
+          });
+        }
+
+        const session = await Agenda.findOne({
+          _id: parsedParams.data.sessionId,
+          eventId: event._id,
+        });
+
+        if (!session) {
+          logger.warn('agenda session not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            eventId: event.id,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Agenda session not found',
+          });
+        }
+
+        Object.assign(session, parsedBody.data);
+
+        await session.save();
+
+        logger.info('agenda session updated successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          sessionId: session.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Agenda session updated successfully',
+          data: session,
+        });
+      } catch (error) {
+        logger.error('failed to update agenda session', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.delete('/:eventId/agenda/:sessionId',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdAndSessionIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('agenda session params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const organizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !organizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(organizerRole.role)
+        ) {
+          logger.warn('unauthorized agenda session deletion', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: request.organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage the event agenda',
+          });
+        }
+
+        const session = await Agenda.findOneAndDelete({
+          _id: parsedParams.data.sessionId,
+          eventId: event._id,
+        });
+
+        if (!session) {
+          logger.warn('agenda session not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            eventId: event.id,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Agenda session not found',
+          });
+        }
+
+        logger.info('agenda session deleted successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          sessionId: session.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Agenda session deleted successfully',
+          data: {
+            eventId: event.id,
+            sessionId: session.id,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to delete agenda session', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/members/:memberId', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventMemberParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('event member params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateEventMemberRoleSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('event member role validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event members',
+          });
+        }
+
+        const assignableRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        if (
+          !assignableRoles[currentOrganizerRole.role].includes(
+            parsedBody.data.role,
+          )
+        ) {
+          logger.warn('unauthorized event member role update', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            requestedRole: parsedBody.data.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot assign this event role',
+          });
+        }
+
+        const targetRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === parsedParams.data.memberId,
+        );
+
+        if (!targetRole) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Event member not found',
+          });
+        }
+
+        if (targetRole.role === EventRole.OWNER) {
+          return reply.status(403).send({
+            success: false,
+            message: 'Owner role cannot be changed',
+          });
+        }
+
+        targetRole.role = parsedBody.data.role;
+
+        await event.save();
+
+        logger.info('event member role updated', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          memberId: parsedParams.data.memberId,
+          role: parsedBody.data.role,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event member role updated successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsedParams.data.memberId,
+            role: targetRole.role,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to update event member role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/speaker-form', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('speaker form params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateSpeakerFormSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('speaker form validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const organizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !organizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(organizerRole.role)
+        ) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage the speaker form',
+          });
+        }
+
+        const speakerForm = await SpeakerForm.findOneAndUpdate(
+          { eventId: event._id },
+          {
+            $set: parsedBody.data,
+            $setOnInsert: {
+              eventId: event._id,
+            },
+          },
+          {
+            new: true,
+            upsert: true,
+            runValidators: true,
+            setDefaultsOnInsert: true,
+          },
+        );
+
+        logger.info('speaker form updated successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Speaker form updated successfully',
+          data: speakerForm,
+        });
+      } catch (error) {
+        logger.error('failed to update speaker form', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/speaker-form', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventMemberParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('event member params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateEventMemberRoleSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('event member role validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event members',
+          });
+        }
+
+        const assignableRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        if (
+          !assignableRoles[currentOrganizerRole.role].includes(
+            parsedBody.data.role,
+          )
+        ) {
+          logger.warn('unauthorized event member role update', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            requestedRole: parsedBody.data.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot assign this event role',
+          });
+        }
+
+        const targetRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === parsedParams.data.memberId,
+        );
+
+        if (!targetRole) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Event member not found',
+          });
+        }
+
+        if (targetRole.role === EventRole.OWNER) {
+          return reply.status(403).send({
+            success: false,
+            message: 'Owner role cannot be changed',
+          });
+        }
+
+        targetRole.role = parsedBody.data.role;
+
+        await event.save();
+
+        logger.info('event member role updated', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          memberId: parsedParams.data.memberId,
+          role: parsedBody.data.role,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event member role updated successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsedParams.data.memberId,
+            role: targetRole.role,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to update event member role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get('/:eventId/speaker-invites', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('speaker invitation params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const applications = await SpeakerApplication.find({
+          eventId: event._id,
+          status: SpeakerApplicationStatus.ACCEPTED,
+        }).select('_id name email topic invitationStatus');
+
+        logger.info('speaker invitation statuses fetched', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          count: applications.length,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          data: applications.map((application) => ({
+            applicationId: application.id,
+            invitationStatus: application.invitationStatus,
+          })),
+        });
+      } catch (error) {
+        logger.error('failed to fetch speaker invitation statuses', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/speaker-invites', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('speaker invitation params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = speakerInvitationSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('speaker invitation body validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const application = await SpeakerApplication.findOne({
+          _id: parsedBody.data.applicationId,
+          eventId: event._id,
+        });
+
+        if (!application) {
+          logger.warn('speaker application not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            applicationId: parsedBody.data.applicationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Speaker application not found',
+          });
+        }
+
+        if (application.status !== SpeakerApplicationStatus.ACCEPTED) {
+          logger.warn('speaker application is not approved', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            applicationId: application.id,
+            applicationStatus: application.status,
+          });
+
+          return reply.status(400).send({
+            success: false,
+            message: 'Speaker application must be approved before sending an invitation',
+          });
+        }
+
+        if (application.invitationStatus !== SpeakerInvitationStatus.PENDING) {
+          logger.warn('speaker invitation already processed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 409,
+            applicationId: application.id,
+            invitationStatus: application.invitationStatus,
+          });
+
+          return reply.status(409).send({
+            success: false,
+            message: 'Speaker invitation has already been processed',
+          });
+        }
+
+        await sendSpeakerInvitationEmail({
+          email: application.email,
+          name: application.name,
+          eventName: event.name,
+        });
+
+        application.invitationStatus = SpeakerInvitationStatus.SENT
+        await application.save()
+
+        logger.info('speaker invitation email sent', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          applicationId: application.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Speaker invitation sent successfully',
+          data: {
+            applicationId: application.id,
+            invitationStatus: application.invitationStatus,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to send speaker invitation', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get('/:eventId/speaker-applications', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventMemberParamsSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('event member params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateEventMemberRoleSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('event member role validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (!currentOrganizerRole) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to manage event members',
+          });
+        }
+
+        const assignableRoles: Record<EventRole, EventRole[]> = {
+          [EventRole.OWNER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.ORGANIZER]: [
+            EventRole.ORGANIZER,
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+            EventRole.SPEAKER,
+          ],
+          [EventRole.VOLUNTEER_LEAD]: [
+            EventRole.VOLUNTEER_LEAD,
+            EventRole.VOLUNTEER,
+          ],
+          [EventRole.VOLUNTEER]: [],
+          [EventRole.SPEAKER]: [],
+        };
+
+        if (
+          !assignableRoles[currentOrganizerRole.role].includes(
+            parsedBody.data.role,
+          )
+        ) {
+          logger.warn('unauthorized event member role update', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            requesterRole: currentOrganizerRole.role,
+            requestedRole: parsedBody.data.role,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You cannot assign this event role',
+          });
+        }
+
+        const targetRole = event.roles.find(
+          (item) =>
+            item.organizerId.toString() === parsedParams.data.memberId,
+        );
+
+        if (!targetRole) {
+          return reply.status(404).send({
+            success: false,
+            message: 'Event member not found',
+          });
+        }
+
+        if (targetRole.role === EventRole.OWNER) {
+          return reply.status(403).send({
+            success: false,
+            message: 'Owner role cannot be changed',
+          });
+        }
+
+        targetRole.role = parsedBody.data.role;
+
+        await event.save();
+
+        logger.info('event member role updated', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          memberId: parsedParams.data.memberId,
+          role: parsedBody.data.role,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Event member role updated successfully',
+          data: {
+            eventId: event.id,
+            organizerId: parsedParams.data.memberId,
+            role: targetRole.role,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to update event member role', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:eventId/speaker-applications/:applicationId/approve',{ preHandler: authenticateOrganizer },async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = speakerApplicationParamsSchema.safeParse(
+          request.params,
+        );
+
+        if (!parsedParams.success) {
+          logger.warn('speaker application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          logger.warn('unauthorized speaker application approval', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: request.organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to approve speaker applications',
+          });
+        }
+
+        const application = await SpeakerApplication.findOne({
+          _id: parsedParams.data.applicationId,
+          eventId: event._id,
+        });
+
+        if (!application) {
+          logger.warn('speaker application not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            applicationId: parsedParams.data.applicationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Speaker application not found',
+          });
+        }
+
+        if (application.status === SpeakerApplicationStatus.ACCEPTED) {
+          return reply.status(409).send({
+            success: false,
+            message: 'Speaker application is already approved',
+          });
+        }
+
+        application.status = SpeakerApplicationStatus.ACCEPTED;
+        await application.save();
+
+        logger.info('speaker application approved', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          applicationId: application.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Speaker application approved successfully',
+          data: {
+            applicationId: application.id,
+            status: application.status,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to approve speaker application', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:eventId/speaker-applications/:applicationId/decline',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = speakerApplicationParamsSchema.safeParse(
+          request.params,
+        );
+
+        if (!parsedParams.success) {
+          logger.warn('speaker application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          logger.warn('unauthorized speaker application rejection', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: request.organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to decline speaker applications',
+          });
+        }
+
+        const application = await SpeakerApplication.findOne({
+          _id: parsedParams.data.applicationId,
+          eventId: event._id,
+        });
+
+        if (!application) {
+          logger.warn('speaker application not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            applicationId: parsedParams.data.applicationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Speaker application not found',
+          });
+        }
+
+        if (application.status === SpeakerApplicationStatus.REJECTED) {
+          return reply.status(409).send({
+            success: false,
+            message: 'Speaker application is already declined',
+          });
+        }
+
+        application.status = SpeakerApplicationStatus.REJECTED;
+        await application.save();
+
+        logger.info('speaker application declined', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          applicationId: application.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Speaker application declined successfully',
+          data: {
+            applicationId: application.id,
+            status: application.status,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to decline speaker application', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get('/:eventId/sponsor-form', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('sponsor form params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to view the sponsor form',
+          });
+        }
+
+        const sponsorForm = await SponsorFormConfig.findOne({
+          eventId: event._id,
+        });
+
+        if (!sponsorForm) {
+          logger.warn('sponsor form not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            eventId: event.id,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Sponsor form not found',
+          });
+        }
+
+        logger.info('sponsor form fetched', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          data: sponsorForm,
+        });
+      } catch (error) {
+        logger.error('failed to fetch sponsor form', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/sponsor-form', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('sponsor form params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const parsedBody = updateSponsorFormSchema.safeParse(request.body);
+
+        if (!parsedBody.success) {
+          logger.warn('sponsor form body validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedBody.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedBody.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to update the sponsor form',
+          });
+        }
+
+        const existingForm = await SponsorFormConfig.findOne({
+          eventId: event._id,
+        });
+
+        if (
+          !existingForm &&
+          (!parsedBody.data.headline || !parsedBody.data.description)
+        ) {
+          return reply.status(400).send({
+            success: false,
+            message: 'Headline and description are required when creating a sponsor form',
+          });
+        }
+
+        const sponsorForm = await SponsorFormConfig.findOneAndUpdate(
+          { eventId: event._id },
+          {
+            $set: parsedBody.data,
+            $setOnInsert: { eventId: event._id },
+          },
+          {
+            new: true,
+            upsert: true,
+            runValidators: true,
+            setDefaultsOnInsert: true,
+          },
+        );
+
+        logger.info('sponsor form updated', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Sponsor form updated successfully',
+          data: sponsorForm,
+        });
+      } catch (error) {
+        logger.error('failed to update sponsor form', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get('/:eventId/sponsor-applications',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('sponsor application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          logger.warn('unauthorized sponsor application access', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: request.organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to view sponsor applications',
+          });
+        }
+
+        const applications = await SponsorApplication.find({
+          eventId: event._id,
+        }).sort({ createdAt: -1 });
+
+        logger.info('sponsor applications fetched', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          count: applications.length,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          data: applications,
+        });
+      } catch (error) {
+        logger.error('failed to fetch sponsor applications', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:eventId/sponsor-applications/:applicationId/approve',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = sponsorApplicationParamsSchema.safeParse(
+          request.params,
+        );
+
+        if (!parsedParams.success) {
+          logger.warn('sponsor application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          logger.warn('unauthorized sponsor application approval', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+            organizerId: request.organizer.id,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to approve sponsor applications',
+          });
+        }
+
+        const application = await SponsorApplication.findOne({
+          _id: parsedParams.data.applicationId,
+          eventId: event._id,
+        });
+
+        if (!application) {
+          logger.warn('sponsor application not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            applicationId: parsedParams.data.applicationId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Sponsor application not found',
+          });
+        }
+
+        if (application.status === SponsorApplicationStatus.ACCEPTED) {
+          return reply.status(409).send({
+            success: false,
+            message: 'Sponsor application is already approved',
+          });
+        }
+
+        application.status = SponsorApplicationStatus.ACCEPTED;
+        application.reviewedAt = new Date();
+
+        await application.save();
+
+        logger.info('sponsor application approved', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          applicationId: application.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Sponsor application approved successfully',
+          data: {
+            applicationId: application.id,
+            status: application.status,
+            reviewedAt: application.reviewedAt,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to approve sponsor application', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:eventId/sponsor-applications/:applicationId/invite',{ preHandler: authenticateOrganizer },async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = sponsorApplicationParamsSchema.safeParse(
+          request.params,
+        );
+
+        if (!parsedParams.success) {
+          logger.warn('sponsor application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          logger.warn('unauthorized sponsor invitation attempt', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to invite sponsors',
+          });
+        }
+
+        const application = await SponsorApplication.findOne({
+          _id: parsedParams.data.applicationId,
+          eventId: event._id,
+        });
+
+        if (!application) {
+          logger.warn('sponsor application not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Sponsor application not found',
+          });
+        }
+
+        if (application.status !== SponsorApplicationStatus.ACCEPTED) {
+          logger.warn('sponsor application is not accepted', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+          });
+
+          return reply.status(400).send({
+            success: false,
+            message: 'Only accepted sponsor applications can be invited',
+          });
+        }
+
+
+        await sendSponsorInvitationEmail({
+          email: application.email,
+          name: application.contactName,
+          eventName: event.name,
+        });
+
+        application.invitaionStatus = SponserInvitationStatus.SENT; 
+        await application.save();
+
+        logger.info('sponsor invitation sent', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          applicationId: application.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Sponsor invitation sent successfully',
+          data: {
+            applicationId: application.id,
+            invitaionStatus: application.invitaionStatus,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to send sponsor invitation', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:eventId/sponsor-applications/:applicationId/decline',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = sponsorApplicationParamsSchema.safeParse(
+          request.params,
+        );
+
+        if (!parsedParams.success) {
+          logger.warn('sponsor application params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const currentOrganizerRole = event.roles.find(
+          (item) => item.organizerId.toString() === request.organizer.id,
+        );
+
+        if (
+          !currentOrganizerRole ||
+          ![EventRole.OWNER, EventRole.ORGANIZER].includes(
+            currentOrganizerRole.role,
+          )
+        ) {
+          logger.warn('unauthorized sponsor application decline attempt', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 403,
+          });
+
+          return reply.status(403).send({
+            success: false,
+            message: 'You do not have permission to decline sponsor applications',
+          });
+        }
+
+        const application = await SponsorApplication.findOne({
+          _id: parsedParams.data.applicationId,
+          eventId: event._id,
+        });
+
+        if (!application) {
+          logger.warn('sponsor application not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Sponsor application not found',
+          });
+        }
+
+        if (application.status === SponsorApplicationStatus.REJECTED) {
+          logger.warn('sponsor application already declined', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 409,
+          });
+
+          return reply.status(409).send({
+            success: false,
+            message: 'Sponsor application has already been declined',
+          });
+        }
+
+        application.status = SponsorApplicationStatus.REJECTED;
+        application.reviewedAt = new Date();
+
+        await application.save();
+
+        logger.info('sponsor application declined', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+          applicationId: application.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Sponsor application declined successfully',
+          data: {
+            applicationId: application.id,
+            status: application.status,
+            reviewedAt: application.reviewedAt,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to decline sponsor application', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
 }
