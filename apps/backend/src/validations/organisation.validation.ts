@@ -36,7 +36,7 @@ const createEventSchema = z.object({
   slug: z.string().trim().min(1, 'Slug is required'),
   name: z.string().trim().min(1, 'Event name is required'),
   tagline: z.string().trim().min(1, 'Tagline is required'),
-
+  customDomain: z.string().trim().nullable().default(null),
   category: z.nativeEnum(EventCategory),
 
   startsAt: z.coerce.date(),

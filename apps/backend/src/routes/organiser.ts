@@ -1258,10 +1258,16 @@ export async function organizerRoutes(
         }
 
         await organisation.populate([
-          { path: 'members.organizerId' },
-          { path: 'members.assignedBy' },
+          {
+            path: 'members.organizerId',
+            select: '-password -securityPinHash -emailVerificationToken',
+          },
+          {
+            path: 'members.assignedBy',
+            select: '-password -securityPinHash -emailVerificationToken',
+          },
         ]);
-
+        
         return reply.status(200).send({
           success: true,
           message: 'Organisation members fetched successfully',
@@ -2635,7 +2641,7 @@ export async function organizerRoutes(
           verificationStatus: OrganisationVerificationStatus.APPROVED,
         })
           .select('name description logoColor logoUrl members')
-          .lean();
+          .lean().limit(parsed.data.limit)
 
         const data = organisations.map((organisation) => {
           const membership = organisation.members.find(
