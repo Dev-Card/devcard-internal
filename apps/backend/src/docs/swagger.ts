@@ -2,6 +2,7 @@ import { jsonSchemaTransform } from 'fastify-type-provider-zod';
 import type { ZodTypeAny } from 'zod';
 import * as auth from '../validations/organiser.validation.js';
 import * as ev from '../validations/event.validation.js';
+import * as org from '../validations/organisation.validation.js';
 import type { FastifyDynamicSwaggerOptions } from '@fastify/swagger';
 
 type Doc = {
@@ -122,10 +123,51 @@ add('Certificates', `POST ${E}/certificates/generate`, { ...id, body: ev.generat
 add('Badges', `GET ${E}/badge-jobs`, id);
 add('Badges', `POST ${E}/badge-jobs`, { ...id, body: ev.createBadgePrintJobSchema });
 
+// ─── Organisations ───
+// Must match the prefix used to register organizerRoutes in app.ts
+const O = '/organisations';
+const orgId = { params: org.organisationParamsSchema, security: locked };
+
+add('Organisations', `GET ${O}`, { security: locked });
+add('Organisations', `POST ${O}`, { body: org.createOrganisationSchema, security: locked });
+add('Organisations', `GET ${O}/organisations/search`, { querystring: org.searchOrganisationSchema, security: locked });
+add('Organisations', `GET ${O}/:organisationId`, orgId);
+add('Organisations', `GET ${O}/:organisationId/members`, orgId);
+add('Organisations', `POST ${O}/:organisationId/members`, { ...orgId, body: org.inviteOrganisationMemberSchema });
+add('Organisations', `GET ${O}/:organisationId/events`, orgId);
+add('Organisations', `POST ${O}/:organisationId/events`, { ...orgId, body: org.createEventSchema });
+add('Organisations', `GET ${O}/:organisationId/event-templates`, orgId);
+add('Organisations', `POST ${O}/:organisationId/event-templates`, { ...orgId, body: org.createEventTemplateSchema });
+add('Organisations', `GET ${O}/:organisationId/domains`, orgId);
+add('Organisations', `POST ${O}/:organisationId/domains`, { ...orgId, body: org.createCustomDomainSchema });
+add('Organisations', `POST ${O}/:organisationId/domains/:domainId/verify`, {
+  params: org.verifyDomainParamsSchema, security: locked,
+});
+add('Organisations', `GET ${O}/:organisationId/localisation`, orgId);
+add('Organisations', `PATCH ${O}/:organisationId/localisation`, { ...orgId, body: org.updateLocalisationSettingsSchema });
+add('Organisations', `GET ${O}/:organisationId/api-keys`, orgId);
+add('Organisations', `POST ${O}/:organisationId/api-keys`, { ...orgId, body: org.createApiKeySchema });
+add('Organisations', `DELETE ${O}/:organisationId/api-keys/:keyId`, {
+  params: org.deleteApiKeyParamsSchema, security: locked,
+});
+add('Organisations', `GET ${O}/:organisationId/audit`, orgId);
+add('Organisations', `POST ${O}/:organisationId/join-requests`, { ...orgId, body: org.createOrganisationJoinRequestSchema });
+
+// ─── Admin (organizerAdiminRoutes) ───
+const AD = '/admin/organisation';
+add('Admin', `GET ${AD}/admin/organisations/queue`, { security: locked });
+add('Admin', `POST ${AD}/admin/organisations/:organisationId/verify`, { ...orgId, body: org.verifyOrganisationSchema });
+add('Admin', `POST ${AD}/:organisationId/join-requests/:requestId/decision`, {
+  params: org.organisationJoinRequestParamsSchema,
+  body: org.organisationJoinRequestDecisionSchema,
+  security: locked,
+});
+
 export const swaggerTransform: Transform = (input) => {
   const { route, url } = input as typeof input & { route: { method: string | string[] } };
   const method = [route.method].flat()[0];
-  const doc = routes[`${method} ${url}`];
+  // '/' under a prefix reaches Swagger as '/prefix/'
+  const doc = routes[`${method} ${url.replace(/(.)\/$/, '$1')}`];
   return jsonSchemaTransform({ ...input, schema: { ...input.schema, ...doc } });
 };
 

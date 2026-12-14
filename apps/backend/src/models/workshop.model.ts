@@ -3,6 +3,7 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 export interface IWorkshop extends Document {
   eventId: Types.ObjectId;
   createdBy: Types.ObjectId;
+  organiserId: Types.ObjectId; 
   title: string;
   description: string;
   startsAt: Date;
@@ -24,6 +25,11 @@ const workshopSchema = new Schema<IWorkshop>(
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: 'OrganizerProfile',
+      required: true,
+    },
+    organiserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Organizer', 
       required: true,
     },
     title: {

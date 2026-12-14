@@ -18,6 +18,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     cookies: Record<string, string | undefined>;
     organizer: {
+      name: string; 
       id: string; 
       tokenVersion: number;
       role: Role

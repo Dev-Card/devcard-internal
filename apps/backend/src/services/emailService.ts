@@ -41,6 +41,14 @@ interface TicketRevokedEmailData {
   ticketNumber: string;
 }
 
+interface OrganisationInvitationEmailData {
+  email: string;
+  name: string;
+  organisationName: string;
+  invitedBy: string;
+  invitationToken: string;
+}
+
 const transporter = nodemailer.createTransport({
   host: config.smtp_host,
   port: config.smtp_port,
@@ -659,6 +667,88 @@ export async function sendReisueEmail({
       error,
     });
 
+    throw error;
+  }
+}
+
+
+export async function sendOrganisationInvitationEmail({
+  email,
+  name,
+  organisationName,
+  invitedBy,
+  invitationToken,
+}: OrganisationInvitationEmailData): Promise<void> {
+  const invitationUrl = `${config.publicAppUrl}/organisations/invitations/accept?token=${encodeURIComponent(invitationToken)}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Organisation Invitation</title>
+      </head>
+
+      <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
+        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding:40px 16px;">
+              <table width="100%" cellpadding="0" cellspacing="0"
+                border="0"
+                style="max-width:520px;background:#ffffff;border-radius:10px;">
+                <tr>
+                  <td style="padding:40px 32px;text-align:center;">
+
+                    <h1 style="color:#18181b;font-size:24px;">
+                      You're Invited!
+                    </h1>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Hello ${escapeHtml(name)},
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      <strong>${escapeHtml(invitedBy)}</strong>
+                      has invited you to join
+                      <strong>${escapeHtml(organisationName)}</strong>.
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Accept the invitation below to become a member of this organisation.
+                    </p>
+
+                    <a href="${escapeHtml(invitationUrl)}"
+                      style="display:inline-block;background:#2563eb;color:#ffffff;
+                      text-decoration:none;padding:14px 28px;border-radius:6px;
+                      font-size:15px;font-weight:bold;">
+                      Accept Invitation
+                    </a>
+
+                    <p style="color:#a1a1aa;font-size:12px;margin-top:30px;">
+                      If you weren't expecting this invitation, you can ignore this email.
+                    </p>
+
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject: `Invitation to join ${organisationName}`,
+      html,
+      text: `Hello ${name}, ${invitedBy} has invited you to join ${organisationName}. Accept your invitation here: ${invitationUrl}`,
+    });
+  } catch (error) {
+    logger.error('Failed to send organisation invitation email');
     throw error;
   }
 }
