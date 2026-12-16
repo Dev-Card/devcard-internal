@@ -126,23 +126,13 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(swagger, {
     openapi: {
       info: { title: 'DevCard API', version: '1.0.0' },
-      servers: [{ url: config.backend_url }], // yours points at the frontend
+      servers: [{ url: config.backend_url }], 
       components: { securitySchemes },
     },
     transform: swaggerTransform,
   });
 
 await app.register(swaggerUI, { routePrefix: '/docs' });
-  // await app.register(authRoutes, { prefix: '/auth' });
-  // await app.register(profileRoutes, { prefix: '/api/profiles' });
-  // await app.register(cardRoutes, { prefix: '/api/cards' });
-  // await app.register(publicRoutes, { prefix: '/api/u' });
-  // await app.register(followRoutes, { prefix: '/api/follow' });
-  // await app.register(connectRoutes, { prefix: '/api/connect' });
-  // await app.register(analyticsRoutes, { prefix: '/api/analytics' });
-  // await app.register(nfcRoutes, { prefix: '/api/nfc' });
-  // await app.register(teamRoutes, { prefix: '/api/teams' });
-  // await app.register(webhookRoutes, { prefix: '/api/webhooks' });
   await app.register(meRoutes, {prefix: '/me'})
   await app.register(organizerAuthRoutes, {prefix: '/organizers'})
   await app.register(organizerRoutes, {prefix: '/organisations'})

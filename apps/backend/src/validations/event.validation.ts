@@ -868,6 +868,48 @@ const createBadgeDesignSchema = z.object({
   status: z.nativeEnum(BadgeStatus).default(BadgeStatus.ACTIVE),
 });
 
+const venueSchema = z.object({
+  name: z.string().trim(),
+  venueType: z.string().trim(),
+  address: z.string().trim(),
+  city: z.string().trim(),
+  mapUrl: z.string().trim(),
+  latitude: z.number(),
+  longitude: z.number(),
+  capacity: z.number().min(0),
+  accessibility: z.string(),
+  contactName: z.string(),
+  contactEmail: z.string().email().or(z.literal('')),
+  contactPhone: z.string(),
+  notes: z.string(),
+  mapPreset: z.string(),
+  mapVisible: z.boolean(),
+  mapLabel: z.string(),
+  areas: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      kind: z.string().min(1),
+      x: z.number(),
+      y: z.number(),
+      width: z.number(),
+      height: z.number(),
+      z: z.number().optional(),
+      depth: z.number().optional(),
+      layer: z.number().optional(),
+      rotation: z.number().optional(),
+      capacity: z.number().min(0).optional(),
+      notes: z.string().optional(),
+      buildingId: z.string().nullable().optional(),
+      floor: z.number().int().optional(),
+    }),
+  ),
+}).partial().refine(
+  (data) => Object.keys(data).length > 0,
+  {
+    message: 'At least one venue field must be provided',
+  },
+);
 
 export {
   getEventsQuerySchema,
@@ -927,5 +969,6 @@ export {
   createAgendaTrackSchema,
   communicationTestSchema,
   communicationParamsSchema,
-  createBadgeDesignSchema
+  createBadgeDesignSchema,
+  venueSchema
 }

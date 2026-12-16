@@ -50,7 +50,7 @@ add('Public events', `POST ${P}/:slug/workshops/:workshopId/register`, {
   params: ev.workshopRegistrationParamsSchema, security: locked,
 });
 add('Public events', `POST ${P}/:slug/waitlist`, { ...slug, body: ev.waitlistBodySchema });
-add('Public events', `GET ${P}/:slug/venue`, slug);
+// add('Public events', `GET ${P}/:slug/venue`, slug);
 add('Public events', `GET ${P}/:slug/ticket-types`, slug);
 add('Public events', `GET ${P}/:slug/speaker-form`, slug);
 add('Public events', `POST ${P}/:slug/speaker-applications`, {
@@ -89,6 +89,7 @@ add('Events', `GET ${E}/website`, id);
 add('Events', `GET ${E}/registration-form`, id);
 add('Events', `PATCH ${E}/registration-form`, { ...id, body: ev.registrationFormSchema });
 add('Events', `GET ${E}/venue`, authedId);
+add('Events', `PATCH ${E}/venue`, {...id, body: ev.venueSchema});
 add('Events', `GET ${E}/registry`, authedId);
 
 add('Team', `GET ${E}/members`, authedId);

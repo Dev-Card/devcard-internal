@@ -56,7 +56,8 @@ import {
   createAgendaTrackSchema,
   communicationTestSchema,
   communicationParamsSchema,
-  createBadgeDesignSchema
+  createBadgeDesignSchema,
+  venueSchema
  } from '../validations/event.validation';
 import mongoose from 'mongoose'
 import { Types } from 'mongoose';
@@ -7204,7 +7205,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  //////
   app.get('/:eventId/venue',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         const parsed = eventIdSchema.safeParse(request.params);
@@ -7257,6 +7257,89 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         });
       } catch (error) {
         logger.error('failed to fetch venue', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.patch('/:eventId/venue',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const params = eventIdSchema.safeParse(request.params);
+
+        if (!params.success) {
+          logger.warn('venue params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: params.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: params.error.flatten(),
+          });
+        }
+
+        const parsed = venueSchema.safeParse(request.body);
+
+        if (!parsed.success) {
+          logger.warn('venue body validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: params.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        Object.assign(event.venue, parsed.data);
+        await event.save();
+
+        logger.info('venue updated successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Venue updated successfully',
+          data: event.venue,
+        });
+      } catch (error) {
+        logger.error('failed to update venue', {
           method: request.method,
           route: request.routeOptions.url,
           statusCode: 500,
