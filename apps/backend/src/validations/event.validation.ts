@@ -16,7 +16,9 @@ import {
   VolunteerTaskPriority,
   VolunteerTaskStatus,
   CommunicationChannel,
-  CertificateAudience
+  CertificateAudience,
+  EventRole,
+  BadgeStatus
 } from "../models/types";
 import { emailRegex, nameRegex } from "./organiser.validation";
 import mongoose from "mongoose";
@@ -676,9 +678,200 @@ const createBadgePrintJobSchema = z.strictObject({
     .min(1, 'Total must be at least 1'),
 });
 
+const createSpeakerApplicationSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(150),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, 'Email is required')
+    .max(254, 'Email address is too long')
+    .email('Enter a valid email address'),
+  phone: z.string().trim().max(30).optional().default(''),
+  company: z.string().trim().max(150).optional().default(''),
+  role: z.nativeEnum(EventRole).optional().default(EventRole.SPEAKER),
+  topic: z.string().trim().min(1, 'Topic is required').max(200),
+  format: z.string().trim().min(1).max(50).optional().default('Talk'),
+  bio: z.string().trim().max(2000).optional().default(''),
+  website: z.string().trim().url('Enter a valid website URL').optional().or(z.literal('')).default(''),
+  linkedin: z.string().trim().url('Enter a valid LinkedIn URL').optional().or(z.literal('')).default(''),
+});
+
+const createSponsorApplicationSchema = z.object({
+  company: z.string().trim().min(1, 'Company name is required').max(150),
+  contactName: z.string().trim().min(1, 'Contact name is required').max(150),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, 'Email is required')
+    .max(254, 'Email address is too long')
+    .email('Enter a valid email address'),
+  phone: z.string().trim().max(30).optional().default(''),
+  website: z
+    .string()
+    .trim()
+    .url('Enter a valid website URL')
+    .optional()
+    .or(z.literal(''))
+    .default(''),
+  description: z.string().trim().max(2000).optional().default(''),
+  budget: z.string().trim().max(100).optional().default(''),
+});
+
+const addEventRoleSchema = z.object({
+  organizerId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+  role: z.nativeEnum(EventRole),
+});
+
+const deleteEventRoleParamsSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+  organizerId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+});
+
+const eventMemberParamsSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+  memberId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+});
+
+const updateEventMemberRoleSchema = z.object({
+  role: z.nativeEnum(EventRole),
+});
+
+
+const eventIdAndSessionIdSchema = z.strictObject({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID',
+  ),
+  sessionId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid request ID',
+  ),
+});
+
+const updateAgendaSessionSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().trim().optional(),
+  startTime: z.coerce.date().optional(),
+  endTime: z.coerce.date().optional(),
+  location: z.string().trim().optional(),
+  speakerIds: z.array(z.string().trim().min(1)).optional(),
+  order: z.number().int().min(0).optional(),
+}).refine(
+  (data) => Object.keys(data).length > 0,
+  { message: 'At least one field must be provided' },
+);
+
+const updateSpeakerFormSchema = z.object({
+  enabled: z.boolean().optional(),
+  headline: z.string().trim().min(1).optional(),
+  description: z.string().trim().min(1).optional(),
+  deadline: z.coerce.date().nullable().optional(),
+  tracks: z.array(z.string().trim().min(1)).optional(),
+}).refine(
+  (data) => Object.keys(data).length > 0,
+  { message: 'At least one field must be provided' },
+);
+
+const speakerInvitationSchema = z.object({
+  applicationId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+});
+
+const speakerApplicationParamsSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+  applicationId:z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+});
+
+const updateSponsorFormSchema = z.object({
+  enabled: z.boolean().optional(),
+  headline: z.string().trim().min(1).optional(),
+  description: z.string().trim().min(1).optional(),
+  deadline: z.coerce.date().nullable().optional(),
+}).refine(
+  (data) => Object.keys(data).length > 0,
+  { message: 'At least one field must be provided' },
+);
+
+const sponsorApplicationParamsSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+  applicationId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+});
+
+const createAgendaTrackSchema = z.object({
+  name: z.string().trim().min(1),
+  description: z.string().trim().optional(),
+  color: z.string().trim().optional(),
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+
+const communicationTestSchema = z.object({
+  channel: z.literal('EMAIL').optional(),
+  subject: z.string().trim().min(1, 'Subject is required'),
+  body: z.string().trim().optional(),
+  preview: z.string().trim().optional(),
+}).refine(
+  (data) => Boolean(data.body || data.preview),
+  {
+    message: 'Message is required',
+    path: ['body'],
+  },
+);
+
+const communicationParamsSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+  communicationId:z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+});
+
+
+const objectList = z.array(z.record(z.string(), z.unknown())).max(200);
+
+const createBadgeDesignSchema = z.object({
+  name: z.string().trim().min(1, 'Badge name is required').max(120),
+  description: z.string().trim().max(500).default(''),
+  layout: z.string().trim().min(1, 'Badge layout is required').max(60),
+  accent: z.string().trim().min(1, 'Accent colour is required').max(32),
+  fields: objectList.default([]),
+  footer: z.string().trim().max(300).default(''),
+  backgroundImage: z.string().max(2_000_000).optional(),
+  backgroundPreset: z.string().trim().max(60).optional(),
+  canvasFields: objectList.optional(),
+  canvasWidth: z.coerce.number().optional(),
+  canvasHeight: z.coerce.number().optional(),
+  previewAttendeeId: z.string().trim().max(100).optional(),
+  previewAttendeeName: z.string().trim().max(200).optional(),
+  status: z.nativeEnum(BadgeStatus).default(BadgeStatus.ACTIVE),
+});
+
+
 export {
-  getEventsQuerySchema 
-  ,slugSchema,
+  getEventsQuerySchema,
+  slugSchema,
   registrationBodySchema,
   workshopRegistrationParamsSchema,
   waitlistBodySchema,
@@ -717,5 +910,22 @@ export {
   createCommunicationSchema,
   eventIdAndCertificateIdSchema,
   generateCertificatesSchema,
-  createBadgePrintJobSchema
+  createBadgePrintJobSchema,
+  createSpeakerApplicationSchema,
+  createSponsorApplicationSchema,
+  addEventRoleSchema,
+  deleteEventRoleParamsSchema,
+  eventMemberParamsSchema,
+  updateEventMemberRoleSchema,
+  eventIdAndSessionIdSchema,
+  updateAgendaSessionSchema,
+  updateSpeakerFormSchema,
+  speakerInvitationSchema,
+  speakerApplicationParamsSchema,
+  updateSponsorFormSchema,
+  sponsorApplicationParamsSchema,
+  createAgendaTrackSchema,
+  communicationTestSchema,
+  communicationParamsSchema,
+  createBadgeDesignSchema
 }

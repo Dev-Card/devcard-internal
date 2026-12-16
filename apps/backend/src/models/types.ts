@@ -234,8 +234,18 @@ export enum CommunicationChannel {
 export enum CommunicationStatus {
   DRAFT = 'DRAFT',
   QUEUED = 'QUEUED',
+  SENDING = 'SENDING',
   SENT = 'SENT',
+  PARTIAL = 'PARTIAL',
   FAILED = 'FAILED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum CommunicationAudienceKey {
+  ALL_ATTENDEES = 'ALL_ATTENDEES',
+  CONFIRMED_ATTENDEES = 'CONFIRMED_ATTENDEES',
+  CHECKED_IN_ATTENDEES = 'CHECKED_IN_ATTENDEES',
+  NOT_CHECKED_IN_ATTENDEES = 'NOT_CHECKED_IN_ATTENDEES',
 }
 
 export enum CertificateTemplateStatus {
@@ -274,6 +284,7 @@ export enum EventRole {
   ORGANIZER = 'ORGANIZER',
   VOLUNTEER_LEAD = 'VOLUNTEER_LEAD',
   VOLUNTEER = 'VOLUNTEER',
+  SPEAKER = 'SPEAKER'
 }
 
 export enum OrganisationRole {
@@ -323,4 +334,37 @@ export enum OrganisationVerificationStatus {
   PENDING = 'PENDING',
   APPROVED = 'APPROVED',
   REJECTED = 'REJECTED',
+}
+
+export enum SpeakerApplicationStatus {
+  UNDER_REVIEW = 'UNDER_REVIEW',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+}
+
+export enum SponsorApplicationStatus {
+  UNDER_REVIEW = 'UNDER_REVIEW',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+}
+
+export enum SpeakerInvitationStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  ACCEPTED = 'ACCEPTED',
+  DECLINED = 'DECLINED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum SponserInvitationStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  ACCEPTED = 'ACCEPTED',
+  DECLINED = 'DECLINED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum BadgeStatus {
+  DRAFT = 'DRAFT',
+  ACTIVE = 'ACTIVE',
 }

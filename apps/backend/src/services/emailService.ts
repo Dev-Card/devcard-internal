@@ -49,6 +49,26 @@ interface OrganisationInvitationEmailData {
   invitationToken: string;
 }
 
+interface SpeakerInvitationEmailData {
+  email: string;
+  name: string;
+  eventName: string;
+}
+
+interface SponsorInvitationEmailData {
+  email: string;
+  name: string;
+  eventName: string;
+}
+
+interface CommunicationTestEmailData {
+  email: string;
+  subject: string;
+  message: string;
+  eventName: string;
+}
+
+
 const transporter = nodemailer.createTransport({
   host: config.smtp_host,
   port: config.smtp_port,
@@ -671,7 +691,6 @@ export async function sendReisueEmail({
   }
 }
 
-
 export async function sendOrganisationInvitationEmail({
   email,
   name,
@@ -749,6 +768,201 @@ export async function sendOrganisationInvitationEmail({
     });
   } catch (error) {
     logger.error('Failed to send organisation invitation email');
+    throw error;
+  }
+}
+
+export async function sendSpeakerInvitationEmail({
+  email,
+  name,
+  eventName,
+}: SpeakerInvitationEmailData): Promise<void> {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Speaker Invitation</title>
+      </head>
+
+      <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
+
+        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding:40px 16px;">
+
+              <table width="100%" cellpadding="0" cellspacing="0"
+                border="0"
+                style="max-width:520px;background:#ffffff;border-radius:10px;">
+
+                <tr>
+                  <td style="padding:40px 32px;text-align:center;">
+
+                    <h1 style="color:#18181b;font-size:24px;">
+                      You're Invited to Speak!
+                    </h1>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Hello ${escapeHtml(name)},
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Congratulations! Your speaker application has been approved.
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      We are pleased to invite you to participate as a speaker
+                      at <strong>${escapeHtml(eventName)}</strong>.
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      We appreciate your interest and look forward to having
+                      you share your knowledge and experience with our audience.
+                    </p>
+
+                    <p style="color:#52525b;font-size:15px;line-height:24px;">
+                      Please get in touch with the event organizers for
+                      further details regarding your session and scheduling.
+                    </p>
+
+                    <hr style="border:0;border-top:1px solid #e4e4e7;margin:30px 0;" />
+
+                    <p style="color:#a1a1aa;font-size:12px;">
+                      This invitation was sent to you regarding your speaker
+                      application for ${escapeHtml(eventName)}.
+                    </p>
+
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+        </table>
+
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject: `Speaker Invitation - ${eventName}`,
+      html,
+      text: `Hello ${name},
+
+Your speaker application has been approved. We are pleased to invite you to participate as a speaker at ${eventName}.
+
+We look forward to having you share your knowledge and experience with our audience.
+
+Please contact the event organizers for further details regarding your session and scheduling.`,
+    });
+  } catch (error) {
+    logger.error('Failed to send speaker invitation email', {
+      error,
+      email,
+      eventName,
+    });
+    throw error;
+  }
+}
+
+export async function sendSponsorInvitationEmail({
+  email,
+  name,
+  eventName,
+}: SponsorInvitationEmailData): Promise<void> {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <body style="font-family: Arial, sans-serif; color: #333; line-height: 1.6;">
+        <h2>Sponsorship Invitation</h2>
+
+        <p>Hello ${escapeHtml(name)},</p>
+
+        <p>
+          We are pleased to invite you to become a sponsor of
+          <strong>${escapeHtml(eventName)}</strong>.
+        </p>
+
+        <p>
+          We believe your organization would be a valuable partner for this event.
+          We would be glad to discuss the available sponsorship opportunities
+          and how we can work together.
+        </p>
+
+        <p>
+          If you are interested, please reply to this email so we can share
+          the next steps.
+        </p>
+
+        <p>Best regards,<br />The ${escapeHtml(eventName)} Team</p>
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject: `Sponsorship Invitation - ${eventName}`,
+      html,
+      text: `Hello ${name},
+
+We are pleased to invite you to become a sponsor of ${eventName}.
+
+We believe your organization would be a valuable partner for this event. We would be glad to discuss the available sponsorship opportunities and how we can work together.
+
+If you are interested, please reply to this email so we can share the next steps.
+
+Best regards,
+The ${eventName} Team`,
+    });
+  } catch (error) {
+    logger.error('Failed to send sponsor invitation email', {
+      error,
+      email,
+      eventName,
+    });
+
+    throw error;
+  }
+}
+
+export async function sendCommunicationTestEmail({
+  email,
+  subject,
+  message,
+  eventName,
+}: CommunicationTestEmailData): Promise<void> {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <body style="font-family: Arial, sans-serif; color: #333; line-height: 1.6;">
+        <h2>${escapeHtml(subject)}</h2>
+        <p>${escapeHtml(message).replace(/\n/g, '<br />')}</p>
+        <p>Test email for ${escapeHtml(eventName)}.</p>
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject,
+      html,
+      text: message,
+    });
+  } catch (error) {
+    logger.error('Failed to send communication test email', {
+      error,
+      email,
+      eventName,
+    });
+
     throw error;
   }
 }

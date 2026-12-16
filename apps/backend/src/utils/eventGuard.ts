@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import mongoose from 'mongoose';
 import Event from '../models/event.models';
+import { authenticateOrganizer } from '../utils/authenticateOrganizer';
 import { handleDbError } from '../utils/error.util';
 import { logger } from '../utils/logger';
 import { checkEventPermission, EventPermissions } from './event-permission';
@@ -26,6 +27,7 @@ const ROUTE_RULES: Record<string, Rule> = {
   'GET /:eventId/website': MANAGEMENT,
   'GET /:eventId/registration-form': MANAGEMENT,
   'PATCH /:eventId/registration-form': MANAGEMENT,
+  'GET /:eventId/venue': VOLUNTEER_ACCESS,
 
   // Attendees and registrations
   'GET /:eventId/attendees': MANAGEMENT,
@@ -37,6 +39,7 @@ const ROUTE_RULES: Record<string, Rule> = {
   'POST /:eventId/registrations/:registrationId/reject': MANAGEMENT,
   'GET /:eventId/waitlist': MANAGEMENT,
   'POST /:eventId/waitlist/:entryId/promote': MANAGEMENT,
+  'GET /:eventId/registry': MANAGEMENT,
 
   // Tickets, orders, discounts
   'GET /:eventId/ticket-types': MANAGEMENT,
@@ -49,6 +52,7 @@ const ROUTE_RULES: Record<string, Rule> = {
   'POST /:eventId/orders/:orderId/refund': FULL_ACCESS,
   'GET /:eventId/discounts': MANAGEMENT,
   'POST /:eventId/discounts': MANAGEMENT,
+  'POST /:eventId/discounts/volunteers': MANAGEMENT,
 
   // Check-in
   'GET /:eventId/checkins/summary': VOLUNTEER_ACCESS,
@@ -59,6 +63,9 @@ const ROUTE_RULES: Record<string, Rule> = {
   // Programme
   'GET /:eventId/analytics/summary': MANAGEMENT,
   'POST /:eventId/agenda': MANAGEMENT,
+  'POST /:eventId/agenda/tracks': MANAGEMENT,
+  'PATCH /:eventId/agenda/:sessionId': MANAGEMENT,
+  'DELETE /:eventId/agenda/:sessionId': MANAGEMENT,
   'POST /:eventId/speakers': MANAGEMENT,
   'GET /:eventId/workshops': VOLUNTEER_ACCESS,
   'POST /:eventId/workshops': MANAGEMENT,
@@ -67,12 +74,26 @@ const ROUTE_RULES: Record<string, Rule> = {
   // Attendee self-registration: the handler requires a CONFIRMED registration
   'POST /:eventId/workshops/:workshopId/register': ANY_USER,
 
+  // Speakers
+  'PATCH /:eventId/speaker-form': MANAGEMENT,
+  'GET /:eventId/speaker-invites': MANAGEMENT,
+  'PATCH /:eventId/speaker-invites': MANAGEMENT,
+  'GET /:eventId/speaker-applications': MANAGEMENT,
+  'POST /:eventId/speaker-applications/:applicationId/approve': MANAGEMENT,
+  'POST /:eventId/speaker-applications/:applicationId/decline': MANAGEMENT,
+
   // Sponsors
   'GET /:eventId/sponsor-tiers': MANAGEMENT,
   'POST /:eventId/sponsor-tiers': MANAGEMENT,
   'GET /:eventId/sponsors': MANAGEMENT,
   'POST /:eventId/sponsors': MANAGEMENT,
   'GET /:eventId/sponsors/analytics': MANAGEMENT,
+  'GET /:eventId/sponsor-form': MANAGEMENT,
+  'PATCH /:eventId/sponsor-form': MANAGEMENT,
+  'GET /:eventId/sponsor-applications': MANAGEMENT,
+  'POST /:eventId/sponsor-applications/:applicationId/approve': MANAGEMENT,
+  'POST /:eventId/sponsor-applications/:applicationId/invite': MANAGEMENT,
+  'POST /:eventId/sponsor-applications/:applicationId/decline': MANAGEMENT,
 
   // Volunteers
   'GET /:eventId/volunteers': VOLUNTEER_MANAGEMENT,
@@ -87,13 +108,27 @@ const ROUTE_RULES: Record<string, Rule> = {
   // Communications, certificates, badges
   'GET /:eventId/communications': MANAGEMENT,
   'POST /:eventId/communications': MANAGEMENT,
+  'POST /:eventId/communications/test': MANAGEMENT,
+  'GET /:eventId/communications/:communicationId': MANAGEMENT,
+  'POST /:eventId/communications/:communicationId/retry': MANAGEMENT,
+  'POST /:eventId/communications/:communicationId/cancel': MANAGEMENT,
   'GET /:eventId/certificate-templates': MANAGEMENT,
   'GET /:eventId/certificates': MANAGEMENT,
   'POST /:eventId/certificates/:certificateId/revoke': FULL_ACCESS,
   'GET /:eventId/certificate-jobs': MANAGEMENT,
   'POST /:eventId/certificates/generate': MANAGEMENT,
+  'GET /:eventId/badges': MANAGEMENT,
+  'POST /:eventId/badges': MANAGEMENT,
   'GET /:eventId/badge-jobs': MANAGEMENT,
   'POST /:eventId/badge-jobs': MANAGEMENT,
+
+  'GET /:eventId/members': VOLUNTEER_ACCESS,
+  'POST /:eventId/members': VOLUNTEER_ACCESS,
+  'PATCH /:eventId/members/:memberId': VOLUNTEER_ACCESS,
+  'GET /:eventId/access': VOLUNTEER_ACCESS,
+  'POST /:eventId/access/roles': VOLUNTEER_ACCESS,
+  'PATCH /:eventId/roles': VOLUNTEER_ACCESS,
+  'DELETE /:eventId/roles/:organizerId': VOLUNTEER_ACCESS,
 };
 
 const ruleFor = (method: string, path: string): Rule | undefined =>
@@ -107,6 +142,9 @@ export function registerEventGuard(app: FastifyInstance): void {
       }
     }
   });
+
+  // Plugin hooks run before route-level preHandlers, so authenticate here first
+  app.addHook('preHandler', authenticateOrganizer);
 
   app.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.routeOptions.url?.slice(app.prefix.length) ?? '';
@@ -128,8 +166,7 @@ export function registerEventGuard(app: FastifyInstance): void {
         return reply.status(404).send({ success: false, message: 'Event not found' });
       }
 
-
-      const isCreator = event.organisationId.toString() === request.organizer.id;
+      const isCreator = event.organiserId?.toString() === request.organizer.id;
       const allowed =
         isCreator ||
         checkEventPermission({
