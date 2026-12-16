@@ -28,6 +28,7 @@ const ROUTE_RULES: Record<string, Rule> = {
   'GET /:eventId/registration-form': MANAGEMENT,
   'PATCH /:eventId/registration-form': MANAGEMENT,
   'GET /:eventId/venue': VOLUNTEER_ACCESS,
+  'PATCH /:eventId/venue': MANAGEMENT,
 
   // Attendees and registrations
   'GET /:eventId/attendees': MANAGEMENT,

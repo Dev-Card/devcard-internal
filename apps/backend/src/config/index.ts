@@ -24,7 +24,8 @@ interface Config {
   smtp_user:string; 
   smtp_password:string; 
   smtp_from:string; 
-  qr_encryption_key: string
+  qr_encryption_key: string;
+  manifestSecret: string; 
 }
 
 function loadConfig(): Config {
@@ -52,6 +53,7 @@ function loadConfig(): Config {
   const smtpPassword = process.env.SMTP_PASSWORD;
   const smtpFrom = process.env.SMTP_FROM;
   const qr_encryption_key = process.env.QR_ENCRYPTION_KEY
+  const manifestSecret = process.env.MANIFEST_SIGNING_SECRET
 
   const requiredEnv = [
     ['NODE_ENV', nodeEnvironment],
@@ -73,6 +75,7 @@ function loadConfig(): Config {
     ['SMTP_USER', smtpUser],
     ['SMTP_PASSWORD', smtpPassword],
     ['SMTP_FROM', smtpFrom],
+    ['MANIFEST_SIGNING_SECRET', manifestSecret],
   ] as const;
 
   const missingEnv = requiredEnv
@@ -110,7 +113,8 @@ function loadConfig(): Config {
     !smtpPassword || 
     !smtpUser || 
     !smtpHost  ||
-    !qr_encryption_key
+    !qr_encryption_key ||
+    !manifestSecret
   ) {
     throw new Error('Environment variable is missing');
   }
@@ -135,7 +139,8 @@ function loadConfig(): Config {
     smtp_port: Number(smtpPort), 
     smtp_password: smtpPassword, 
     smtp_from: smtpFrom, 
-    qr_encryption_key
+    qr_encryption_key,
+    manifestSecret
   };
 }
 

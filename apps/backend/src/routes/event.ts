@@ -1138,9 +1138,7 @@ export async function eventPublicRoutes(
     }
   })
 
-  app.post(
-    '/:slug/speaker-applications',
-    async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/:slug/speaker-applications', async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         const parsedParams = slugSchema.safeParse(request.params);
 
@@ -1384,9 +1382,7 @@ export async function eventPublicRoutes(
     }
   })
 
-  app.post(
-    '/:slug/sponsor-applications',
-    async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/:slug/sponsor-applications', async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         const parsedParams = slugSchema.safeParse(request.params);
 
@@ -4324,7 +4320,12 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       const tickets = await Ticket.find({
         eventId,
         registrationId: { $in: registrationIds },
-      }).lean();
+        status: TicketStatus.ACTIVE,
+      })
+        .select(
+          '_id registrationId ticketNumber status qrTokenHash checkedInAt',
+        )
+        .lean();
 
       const ticketMap = new Map(
         tickets.map((ticket) => [
@@ -4342,12 +4343,28 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           attendeeEmail: registration.holderEmail,
           phone: registration.phone,
           institution: registration.institution,
+          ticketId: ticket?._id.toString() ?? null,
           ticketNumber: ticket?.ticketNumber ?? null,
+          qrTokenHash: ticket?.qrTokenHash ?? null,
           ticketStatus: ticket?.status ?? null,
           checkInStatus: registration.checkInStatus,
           checkedInAt: ticket?.checkedInAt ?? null,
         };
       });
+
+      const manifestPayload = {
+        eventId: event._id.toString(),
+        eventName: event.name,
+        version: 1,
+        generatedAt: new Date().toISOString(),
+        totalAttendees: manifest.length,
+        attendees: manifest,
+      };
+
+      const signature = crypto
+      .createHmac('sha256', config.manifestSecret)
+      .update(JSON.stringify(manifestPayload))
+      .digest('hex');
 
       logger.info('Check-in manifest fetched successfully', {
         method: request.method,
@@ -4361,10 +4378,8 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         success: true,
         message: 'Check-in manifest fetched successfully.',
         data: {
-          eventId: event._id.toString(),
-          eventName: event.name,
-          totalAttendees: manifest.length,
-          attendees: manifest,
+          ...manifestPayload,
+          signature,
         },
       });
 
@@ -10927,3 +10942,4 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
   });
   
 }
+

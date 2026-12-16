@@ -11,6 +11,14 @@ import {
 const createOrganisationSchema = z.object({
   name: z.string().trim().min(1, 'Organisation name is required').max(150),
   description: z.string().trim().max(1000).optional().default(''),
+
+  organisationType: z.string().trim().optional(),
+  website: z.string().url().optional(),
+  city: z.string().trim().optional(),
+  contactEmail: z.string().email().optional(),
+  contactPhone: z.string().trim().optional(),
+  businessEmail: z.string().email().optional(),
+  verificationNote: z.string().trim().max(1000).optional(),
 });
 
 const organisationParamsSchema = z.object({

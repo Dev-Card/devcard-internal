@@ -1,3 +1,4 @@
+
 import mongoose, {
   Schema,
   type Document,
@@ -11,6 +12,34 @@ import {
   RegistrationMode,
   EventRole,
 } from './types';
+
+export interface IVenueBuilding {
+  id: string;
+  name: string;
+  label: string;
+  floors: number;
+  latitude?: number;
+  longitude?: number;
+  sortOrder: number;
+}
+
+export interface IVenueArea {
+  id: string;
+  name: string;
+  kind: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  z: number;
+  depth: number;
+  layer: number;
+  rotation?: number;
+  capacity: number;
+  notes: string;
+  buildingId: string | null;
+  floor: number;
+}
 
 export interface IEvent extends Document {
   organiserId: Types.ObjectId;
@@ -41,23 +70,9 @@ export interface IEvent extends Document {
     mapPreset: string;
     mapVisible: boolean;
     mapLabel: string;
-    areas: {
-      id: string;
-      name: string;
-      kind: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      z: number;
-      depth: number;
-      layer: number;
-      rotation?: number;
-      capacity: number;
-      notes: string;
-      buildingId: string | null;
-      floor: number;
-    }[];
+
+    buildings: IVenueBuilding[];
+    areas: IVenueArea[];
   };
 
   status: EventStatus;
@@ -169,135 +184,209 @@ const eventSchema = new Schema<IEvent>(
       required: true,
     },
 
-
     venue: {
       name: {
         type: String,
         default: '',
         trim: true,
       },
+
       venueType: {
         type: String,
         default: '',
         trim: true,
       },
+
       address: {
         type: String,
         default: '',
         trim: true,
       },
+
       city: {
         type: String,
         default: '',
         trim: true,
       },
+
       mapUrl: {
         type: String,
         default: '',
         trim: true,
       },
+
       latitude: {
         type: Number,
       },
+
       longitude: {
         type: Number,
       },
+
       capacity: {
         type: Number,
         default: 0,
       },
+
       accessibility: {
         type: String,
         default: '',
       },
+
       contactName: {
         type: String,
         default: '',
       },
+
       contactEmail: {
         type: String,
         default: '',
         lowercase: true,
         trim: true,
       },
+
       contactPhone: {
         type: String,
         default: '',
       },
+
       notes: {
         type: String,
         default: '',
       },
+
       mapPreset: {
         type: String,
         default: 'CONVENTION',
       },
+
       mapVisible: {
         type: Boolean,
         default: true,
       },
+
       mapLabel: {
         type: String,
         default: '',
       },
-      areas: [
+
+      // Neighbourhood buildings
+      buildings: [
         {
           _id: false,
+
           id: {
             type: String,
             required: true,
           },
+
+          name: {
+            type: String,
+            required: true,
+            trim: true,
+          },
+
+          label: {
+            type: String,
+            default: '',
+            trim: true,
+          },
+
+          floors: {
+            type: Number,
+            required: true,
+            min: 1,
+          },
+
+          latitude: {
+            type: Number,
+          },
+
+          longitude: {
+            type: Number,
+          },
+
+          sortOrder: {
+            type: Number,
+            default: 0,
+          },
+        },
+      ],
+
+      // Venue map areas
+      areas: [
+        {
+          _id: false,
+
+          id: {
+            type: String,
+            required: true,
+          },
+
           name: {
             type: String,
             required: true,
           },
+
           kind: {
             type: String,
             required: true,
           },
+
           x: {
             type: Number,
             required: true,
           },
+
           y: {
             type: Number,
             required: true,
           },
+
           width: {
             type: Number,
             required: true,
           },
+
           height: {
             type: Number,
             required: true,
           },
+
           z: {
             type: Number,
             default: 0,
           },
+
           depth: {
             type: Number,
             default: 0,
           },
+
           layer: {
             type: Number,
             default: 0,
           },
+
           rotation: {
             type: Number,
           },
+
           capacity: {
             type: Number,
             default: 0,
           },
+
           notes: {
             type: String,
             default: '',
           },
+
           buildingId: {
             type: String,
             default: null,
           },
+
           floor: {
             type: Number,
             default: 0,
@@ -331,6 +420,7 @@ const eventSchema = new Schema<IEvent>(
           ref: 'OrganizerProfile',
           required: true,
         },
+
         role: {
           type: String,
           enum: Object.values(EventRole),
@@ -442,10 +532,12 @@ const eventSchema = new Schema<IEvent>(
           type: String,
           default: '#2563EB',
         },
+
         backgroundColor: {
           type: String,
           default: '#FFFFFF',
         },
+
         fontFamily: {
           type: String,
           default: 'Inter',
@@ -458,14 +550,17 @@ const eventSchema = new Schema<IEvent>(
             type: String,
             required: true,
           },
+
           label: {
             type: String,
             required: true,
           },
+
           enabled: {
             type: Boolean,
             default: true,
           },
+
           order: {
             type: Number,
             required: true,

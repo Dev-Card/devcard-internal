@@ -7,6 +7,8 @@ export interface ISponsorFormConfig extends Document {
   description: string;
   deadline?: Date | null;
   updatedAt: Date;
+  lookingFor: string;
+  contactEmail: string;
 }
 
 const sponsorFormConfigSchema = new Schema<ISponsorFormConfig>(
@@ -34,6 +36,14 @@ const sponsorFormConfigSchema = new Schema<ISponsorFormConfig>(
     },
     deadline: {
       type: Date,
+      default: null,
+    },
+    lookingFor: {
+      type: String,
+      default: null,
+    },
+    contactEmail: {
+      type: String,
       default: null,
     },
   },

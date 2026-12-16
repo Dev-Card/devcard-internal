@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
-import { SponsorApplicationStatus, SponserInvitationStatus } from './types';
+import { SponsorApplicationStatus, SponserInvitationStatus, SponsorSource } from './types';
 
 export interface ISponsorApplication extends Document {
   eventId: Types.ObjectId;
@@ -11,6 +11,7 @@ export interface ISponsorApplication extends Document {
   description: string;
   budget: string;
   status: SponsorApplicationStatus;
+  source: SponsorSource
   invitaionStatus: SponserInvitationStatus
   sponsorId?: Types.ObjectId | null;
   createdAt: Date;
@@ -64,6 +65,12 @@ const sponsorApplicationSchema = new Schema<ISponsorApplication>(
       type: String,
       enum: Object.values(SponsorApplicationStatus),
       default: SponsorApplicationStatus.UNDER_REVIEW,
+      required: true,
+    },
+    source: {
+      type: String,
+      enum: Object.values(SponsorSource),
+      default: SponsorSource.PUBLIC_FORM,
       required: true,
     },
     invitaionStatus: {

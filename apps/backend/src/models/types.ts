@@ -347,6 +347,10 @@ export enum SponsorApplicationStatus {
   ACCEPTED = 'ACCEPTED',
   REJECTED = 'REJECTED',
 }
+export enum SponsorSource {
+  PUBLIC_FORM = 'PUBLIC_FORM',
+  BACKER_DASHBOARD = 'BACKER_DASHBOARD',
+}
 
 export enum SpeakerInvitationStatus {
   PENDING = 'PENDING',

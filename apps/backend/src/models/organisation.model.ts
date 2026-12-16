@@ -24,6 +24,12 @@ export interface IOrganisation {
   website: string | null;
   roleLabels: OrganisationRole[];
   capabilities: OrganisationCapability[];
+  organisationType?: string;
+  city?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  businessEmail?: string;
+  verificationNote?: string;
   address: {
     street: string;
     city: string;
@@ -60,6 +66,43 @@ const OrganisationSchema = new Schema(
       trim: true,
       default: '',
       maxlength: 1000,
+    },
+    organisationType: {
+      type: String,
+      default: null,
+    },
+
+    city: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
+    contactEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
+    },
+
+    contactPhone: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
+    businessEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
+    },
+
+    verificationNote: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: null,
     },
 
     logoUrl: {

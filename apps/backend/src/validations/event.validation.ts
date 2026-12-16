@@ -18,7 +18,8 @@ import {
   CommunicationChannel,
   CertificateAudience,
   EventRole,
-  BadgeStatus
+  BadgeStatus,
+  SponsorSource
 } from "../models/types";
 import { emailRegex, nameRegex } from "./organiser.validation";
 import mongoose from "mongoose";
@@ -717,6 +718,7 @@ const createSponsorApplicationSchema = z.object({
     .default(''),
   description: z.string().trim().max(2000).optional().default(''),
   budget: z.string().trim().max(100).optional().default(''),
+  source: z.nativeEnum(SponsorSource).default(SponsorSource.PUBLIC_FORM).optional()
 });
 
 const addEventRoleSchema = z.object({
@@ -804,6 +806,8 @@ const updateSponsorFormSchema = z.object({
   headline: z.string().trim().min(1).optional(),
   description: z.string().trim().min(1).optional(),
   deadline: z.coerce.date().nullable().optional(),
+  lookingFor: z.string().optional(),
+  contactEmail: z.string().email().nullable().optional(),
 }).refine(
   (data) => Object.keys(data).length > 0,
   { message: 'At least one field must be provided' },
@@ -868,6 +872,7 @@ const createBadgeDesignSchema = z.object({
   status: z.nativeEnum(BadgeStatus).default(BadgeStatus.ACTIVE),
 });
 
+
 const venueSchema = z.object({
   name: z.string().trim(),
   venueType: z.string().trim(),
@@ -885,6 +890,19 @@ const venueSchema = z.object({
   mapPreset: z.string(),
   mapVisible: z.boolean(),
   mapLabel: z.string(),
+
+  buildings: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      label: z.string().optional(),
+      floors: z.number().int().min(1),
+      latitude: z.number().optional(),
+      longitude: z.number().optional(),
+      sortOrder: z.number().default(0),
+    }),
+  ),
+
   areas: z.array(
     z.object({
       id: z.string().min(1),
@@ -910,6 +928,7 @@ const venueSchema = z.object({
     message: 'At least one venue field must be provided',
   },
 );
+
 
 export {
   getEventsQuerySchema,

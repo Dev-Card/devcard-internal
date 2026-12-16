@@ -1103,8 +1103,7 @@ export async function organizerRoutes(
       const organizerId = request.organizer.id;
 
       const organisation = new Organisation({
-        name: parsed.data.name,
-        description: parsed.data.description, 
+        ...parsed.data, 
         ownerId: organizerId 
       })
       await organisation.save()
