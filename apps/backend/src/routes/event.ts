@@ -52,7 +52,11 @@ import {
   speakerInvitationSchema,
   speakerApplicationParamsSchema,
   updateSponsorFormSchema,
-  sponsorApplicationParamsSchema
+  sponsorApplicationParamsSchema,
+  createAgendaTrackSchema,
+  communicationTestSchema,
+  communicationParamsSchema,
+  createBadgeDesignSchema
  } from '../validations/event.validation';
 import mongoose from 'mongoose'
 import { Types } from 'mongoose';
@@ -80,7 +84,10 @@ import {
   SpeakerApplicationStatus,
   SpeakerInvitationStatus,
   SponsorApplicationStatus,
-  SponserInvitationStatus
+  SponserInvitationStatus,
+  DiscountType,
+  OrderStatus,
+  BadgeStatus
 } from '../models/types';
 
 import crypto from 'node:crypto';
@@ -96,8 +103,10 @@ import {
   sendTicketRevokedEmail,
   sendReisueEmail,
   sendSpeakerInvitationEmail,
-  sendSponsorInvitationEmail
+  sendSponsorInvitationEmail,
+  sendCommunicationTestEmail
 } from '../services/emailService';
+import { bounded } from './bouded';
 
 import Order from '../models/order.model';
 import RegistrationForm from '../models/registrationForm.model';
@@ -108,6 +117,7 @@ import WorkshopRegistration from '../models/workshopRegistration.model';
 import Ticket from '../models/ticket.model';
 import TicketType from '../models/ticketType.model';
 import DiscountCode from '../models/discount.model';
+import type { IDiscountCode } from '../models/discount.model';
 import WaitlistEntry from '../models/waitlist-entry.model';
 import Speaker from '../models/speaker.model';
 import Agenda from '../models/agenta.model';
@@ -118,7 +128,7 @@ import { SponsorAnalytics } from '../models/SponsorAnalytics.model';
 import { VolunteerTask } from '../models/volunteerTask.model';
 import { Volunteer } from '../models/volunteer.model';
 import { VolunteerShift } from '../models/volunteerShift.model';
-import { Communication } from '../models/communication.model';
+import Communication from '../models/communication.model';
 import { CertificateTemplate } from '../models/certificateTemplate.model';
 import { Certificate } from '../models/certificate.model';
 import { CertificateIssueJob } from '../models/certificateIssueJob';
@@ -127,6 +137,8 @@ import { SpeakerForm } from '../models/speaker-form.model';
 import { SpeakerApplication } from '../models/speaker-application.model';
 import { SponsorApplication } from '../models/sponsor-application.model';
 import { SponsorFormConfig } from '../models/sponsor-form.model';
+import AgendaTrack from '../models/agendaTrack.model';
+import { BadgeDesign } from '../models/badgeDesign.model';
 
 interface OrganizerEventFilters {
   search?: string;
@@ -944,57 +956,68 @@ export async function eventPublicRoutes(
     }
   })
 
-  app.get('/:slug/venue', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
-    try {
-    const parsed = slugSchema.safeParse(request.params);
+  app.get('/:slug/venue',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = slugSchema.safeParse(request.params);
 
-    if (!parsed.success) {
-      logger.warn('validation failed', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 400,
-        error: parsed.error.flatten(),
-      });
+        if (!parsed.success) {
+          logger.warn('venue params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
 
-      return reply.status(400).send({
-        success: false, 
-        error: 'validation failed', 
-        message: parsed.error.flatten(),
-      });
-    }
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
 
-    const event  = await Event.findOne({
-      slug: parsed.data.slug,
-      status: {$nin : excludedStatuses},
-      isVerified: true,
-    });
+        const event = await Event.findOne({
+          slug: parsed.data.slug,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
 
-    if(!event){
-      logger.warn('No event found',{
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 404,
-      })
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
 
-      return reply.status(404).send({
-        success: false, 
-        message: 'Event not found', 
-      })
-    }
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
 
-    return reply.status(200).send({
-      success: true, 
-      message: "Event found", 
-      data: {
-        venueName: event.venueName,
-        venueCity: event.venueCity,
-        venueAddress: event.venueAddress,
-      },
-    })
-    } catch (error) {
-      handleDbError(error, request, reply)
-    }
-  })
+        logger.info('venue fetched successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Venue fetched successfully',
+          data: event.venue,
+        });
+      } catch (error) {
+        logger.error('failed to fetch venue', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
 
   app.get('/:slug/ticket-types', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
     try {
@@ -7237,57 +7260,68 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
   });
 
   //////
-  app.get('/:eventId/venue', {preHandler: authenticateOrganizer}, async(request: FastifyRequest, reply: FastifyReply) => {
-    try {
-    const parsed = eventIdSchema.safeParse(request.params);
+  app.get('/:eventId/venue',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsed = eventIdSchema.safeParse(request.params);
 
-    if (!parsed.success) {
-      logger.warn('validation failed', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 400,
-        error: parsed.error.flatten(),
-      });
+        if (!parsed.success) {
+          logger.warn('venue params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsed.error.flatten(),
+          });
 
-      return reply.status(400).send({
-        success: false, 
-        error: 'validation failed', 
-        message: parsed.error.flatten(),
-      });
-    }
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsed.error.flatten(),
+          });
+        }
 
-    const event  = await Event.findOne({
-      _id: parsed.data.eventId,
-      status: {$nin : excludedStatuses},
-      isVerified: true,
-    });
+        const event = await Event.findOne({
+          _id: parsed.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
 
-    if(!event){
-      logger.warn('No event found',{
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 404,
-      })
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
 
-      return reply.status(404).send({
-        success: false, 
-        message: 'Event not found', 
-      })
-    }
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
 
-    return reply.status(200).send({
-      success: true, 
-      message: "Event found", 
-      data: {
-        venueName: event.venueName,
-        venueCity: event.venueCity,
-        venueAddress: event.venueAddress,
-      },
-    })
-    } catch (error) {
-      handleDbError(error, request, reply)
-    }
-  })
+        logger.info('venue fetched successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event.id,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          message: 'Venue fetched successfully',
+          data: event.venue,
+        });
+      } catch (error) {
+        logger.error('failed to fetch venue', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
 
   app.get('/:eventId/members',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
       try {
@@ -7330,11 +7364,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(200).send({
           success: true,
           message: 'Event found',
-          data: {
-            venueName: event.venueName,
-            venueCity: event.venueCity,
-            venueAddress: event.venueAddress,
-          },
+          data: event.roles
         });
       } catch (error) {
         logger.error('Failed to fetch event members', {
@@ -7884,6 +7914,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       }
     },
   );
+  
   //TODO: Need to have discussion
   app.post('/:eventId/members', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
       try {
@@ -10240,4 +10271,1061 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       }
     },
   );
+
+  app.post('/:eventId/discounts/volunteers',{ preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const parsedParams = eventIdSchema.safeParse(request.params);
+
+        if (!parsedParams.success) {
+          logger.warn('volunteer discount params validation failed', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: parsedParams.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: parsedParams.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: parsedParams.data.eventId,
+          status: { $nin: excludedStatuses },
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            message: 'Event not found',
+          });
+        }
+
+        const volunteers = event.roles.filter(
+          (item) => item.role === EventRole.VOLUNTEER,
+        );
+
+        if (volunteers.length === 0) {
+          return reply.status(200).send({
+            success: true,
+            message: 'No volunteers found for this event',
+            data: {
+              created: [],
+              skipped: 0,
+            },
+          });
+        }
+
+        const VOLUNTEER_DISCOUNT_TYPE = DiscountType.PERCENTAGE;
+        const VOLUNTEER_DISCOUNT_VALUE = 20;
+
+        const created: IDiscountCode[] = [];
+        let skipped = 0;
+
+        for (const volunteer of volunteers) {
+          const existingDiscount = await DiscountCode.findOne({
+            eventId: event._id,
+            organizerId: volunteer.organizerId,
+          });
+
+          if (existingDiscount) {
+            skipped++;
+            continue;
+          }
+
+          const code = `VOL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+          const discount = await DiscountCode.create({
+            eventId: event._id,
+            volunteerId: volunteer.organizerId,
+            code,
+            discountType: VOLUNTEER_DISCOUNT_TYPE,
+            discountValue:  VOLUNTEER_DISCOUNT_VALUE,
+            usedCount: 0,
+            isActive: true,
+          });
+
+          created.push(discount);
+        }
+
+        logger.info('volunteer discount codes generated', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 201,
+          eventId: event.id,
+          created: created.length,
+          skipped,
+        });
+
+        return reply.status(201).send({
+          success: true,
+          message: 'Volunteer discount codes generated successfully',
+          data: {
+            created,
+            skipped,
+          },
+        });
+      } catch (error) {
+        logger.error('failed to generate volunteer discount codes', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.post('/:eventId/agenda/tracks', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const params = eventIdSchema.safeParse(request.params);
+
+      if (!params.success) {
+        logger.warn('agenda track creation failed: invalid event ID', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: params.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          error: 'validation failed',
+          message: params.error.flatten(),
+        });
+      }
+
+      const body = createAgendaTrackSchema.safeParse(request.body);
+
+      if (!body.success) {
+        logger.warn('agenda track creation failed: invalid body', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: body.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          error: 'validation failed',
+          message: body.error.flatten(),
+        });
+      }
+
+      const event = await Event.findOne({
+        _id: params.data.eventId,
+        isVerified: true,
+      });
+
+      if (!event) {
+        logger.warn('agenda track creation failed: event not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          eventId: params.data.eventId,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'event not found',
+        });
+      }
+
+      const { name, description, color, day } = body.data;
+
+      const duplicate = await AgendaTrack.findOne({
+        eventId: event._id,
+        name: { $regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+        ...(day ? { $or: [{ day }, { day: { $exists: false } }] } : {}),
+      });
+
+      if (duplicate) {
+        logger.warn('agenda track creation failed: duplicate track', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 409,
+          eventId: event._id,
+          name,
+          day,
+        });
+
+        return reply.status(409).send({
+          success: false,
+          error: 'TRACK_EXISTS',
+          message: 'A track with that name already exists.',
+        });
+      }
+
+      const track = await AgendaTrack.create({
+        eventId: event._id,
+        name,
+        description: description ?? '',
+        color: color ?? '#20a67a',
+        ...(day ? { day } : {}),
+      });
+
+      const tracks = await AgendaTrack.find({ eventId: event._id }).sort({
+        createdAt: 1,
+      });
+
+      logger.info('agenda track created successfully', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 201,
+        eventId: event._id,
+        trackId: track._id,
+      });
+
+      return reply.status(201).send({
+        success: true,
+        data: { tracks },
+      });
+    } catch (error) {
+      logger.error('agenda track creation failed', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      return handleDbError(error, request, reply);
+    }
+  },
+  );
+
+  app.get('/:eventId/registry', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const params = eventIdSchema.safeParse(request.params);
+
+        if (!params.success) {
+          logger.warn('registry fetch failed: invalid event ID', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: params.error.flatten(),
+          });
+
+          return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: params.error.flatten(),
+          });
+        }
+
+        const event = await Event.findOne({
+          _id: params.data.eventId,
+          isVerified: true,
+        });
+
+        if (!event) {
+          logger.warn('registry fetch failed: event not found', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 404,
+            eventId: params.data.eventId,
+          });
+
+          return reply.status(404).send({
+            success: false,
+            error: 'event not found',
+          });
+        }
+
+        const [registrations, discountCodes, orders] = await Promise.all([
+          Registration.find({ eventId: event._id }).sort({ createdAt: -1 }),
+          DiscountCode.find({ eventId: event._id }),
+          Order.find({
+            eventId: event._id,
+            status: { $ne: OrderStatus.CANCELLED },
+          }),
+        ]);
+
+        const rows = registrations.map((registration) => {
+          const order = orders.find(
+            (entry) =>
+              entry.buyerEmail.toLowerCase() ===
+              registration.holderEmail.toLowerCase(),
+          );
+
+          const amountMinor =
+            registration.paymentStatus === 'PAID'
+              ? order?.totalMinor ?? 0
+              : 0;
+
+          return {
+            registrationId: registration._id.toString(),
+            name: registration.holderName,
+            email: registration.holderEmail,
+            category: registration.participantCategory,
+            registrationStatus: registration.status,
+            paymentStatus: registration.paymentStatus,
+            amountMinor,
+            currency: order?.currency ?? 'INR',
+            ticketNumber: registration.ticketNumber,
+            registeredAt: registration.createdAt,
+            checkInStatus: registration.checkInStatus,
+          };
+        });
+
+        const paid = rows.filter(
+          (row) => row.paymentStatus === 'PAID',
+        ).length;
+
+        const free = rows.filter(
+          (row) => row.paymentStatus === 'FREE',
+        ).length;
+
+        const pendingPayments = rows.filter(
+          (row) => row.paymentStatus === 'PENDING',
+        ).length;
+
+        const refunded = rows.filter(
+          (row) => row.paymentStatus === 'REFUNDED',
+        ).length;
+
+        const registry = {
+          eventId: event._id.toString(),
+          eventName: event.name,
+          currency: 'INR',
+          registrations: rows.length,
+          paid,
+          free,
+          pendingPayments,
+          refunded,
+          revenueMinor: rows.reduce(
+            (total, row) =>
+              total +
+              (row.paymentStatus === 'PAID' ? row.amountMinor : 0),
+            0,
+          ),
+          checkedIn: rows.filter(
+            (row) => row.checkInStatus === CheckInStatus.CHECKED_IN,
+          ).length,
+          promoRedemptions: discountCodes.reduce(
+            (total, code) => total + code.usedCount,
+            0,
+          ),
+          rows,
+          promoCodes: discountCodes,
+        };
+
+        logger.info('registry fetched successfully', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 200,
+          eventId: event._id,
+          registrations: rows.length,
+        });
+
+        return reply.status(200).send({
+          success: true,
+          data: registry,
+        });
+      } catch (error) {
+        logger.error('registry fetch failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 500,
+          error,
+        });
+
+        return handleDbError(error, request, reply);
+      }
+    },
+  );
+
+  app.get('/:eventId/communications', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const params = eventIdSchema.safeParse(request.params);
+
+      if (!params.success) {
+          logger.warn('registry fetch failed: invalid event ID', {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: 400,
+            error: params.error.flatten(),
+        });
+
+        return reply.status(400).send({
+            success: false,
+            error: 'validation failed',
+            message: params.error.flatten(),
+          });
+      }
+
+      const event = await Event.findOne({
+        _id: params.data.eventId,
+        isVerified: true,
+      });
+
+      if (!event) {
+        logger.warn('event not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          eventId: params.data.eventId,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'Event not found',
+        });
+      }
+
+      const communications = await Communication.find({ eventId:params.data.eventId })
+        .sort({ createdAt: -1 })
+        .lean();
+
+      logger.info('communications fetched successfully', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 200,
+        eventId: params.data.eventId,
+        count: communications.length,
+      });
+
+      return reply.status(200).send({
+        success: true,
+        data: communications.map((communication) => ({
+          id: communication._id.toString(),
+          eventId: communication.eventId.toString(),
+          channel: communication.channel,
+          subject: communication.subject,
+          body: communication.body,
+          preview: communication.preview,
+          audience: communication.audience,
+          audienceKey: communication.audienceKey,
+          status: communication.status,
+          recipients: communication.recipients,
+          delivery: communication.delivery,
+          queuedAt: communication.queuedAt?.toISOString(),
+          startedAt: communication.startedAt?.toISOString(),
+          sentAt: communication.sentAt?.toISOString(),
+          completedAt: communication.completedAt?.toISOString(),
+          createdAt: communication.createdAt.toISOString(),
+          lastError: communication.lastError,
+          fromName: communication.fromName,
+          fromEmail: communication.fromEmail,
+          replyTo: communication.replyTo,
+          provider: communication.provider,
+          test: communication.test,
+        })),
+      });
+    } catch (error) {
+      logger.error('failed to fetch communications', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      return handleDbError(error, request, reply);
+    }
+  },
+  );
+
+  app.post('/:eventId/communications/test', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const params = eventIdSchema.safeParse(request.params);
+
+      if (!params.success) {
+        logger.warn('communication test failed: invalid event ID', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: params.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          error: 'validation failed',
+          message: params.error.flatten(),
+        });
+      }
+
+      const parsed = communicationTestSchema.safeParse(request.body);
+
+      if (!parsed.success) {
+        logger.warn('communication test validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsed.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          error: 'validation failed',
+          message: parsed.error.flatten(),
+        });
+      }
+
+      const { subject, body, preview } = parsed.data;
+      const message = body ?? preview!;
+      const eventId = params.data.eventId;
+
+      const event = await Event.findOne({
+        _id: eventId,
+        isVerified: true,
+      });
+
+      if (!event) {
+        logger.warn('event not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          eventId,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'Event not found',
+        });
+      }
+
+      const organizer = await Organizer.findById(request.organizer.id);
+      if (!organizer) {
+        logger.warn('organizer not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          eventId,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'organizer not found',
+        });
+      }
+
+      const email = organizer.email
+
+      await sendCommunicationTestEmail({
+        email,
+        subject,
+        message,
+        eventName: event.name,
+      });
+
+      logger.info('communication test email sent', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 200,
+        eventId,
+        email,
+      });
+
+      return reply.status(200).send({
+        success: true,
+        data: {
+          sentTo: email,
+          subject,
+          status: 'SENT',
+          provider: 'smtp',
+        },
+      });
+    } catch (error) {
+      logger.error('failed to send communication test email', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      return handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/communications/:communicationId', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+  try {
+    const params = communicationParamsSchema.safeParse(request.params);
+
+    if (!params.success) {
+      logger.warn('communication fetch failed: invalid params', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: params.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: 'validation failed',
+        message: params.error.flatten(),
+      });
+    }
+
+    const { eventId, communicationId } = params.data;
+
+    const event = await Event.findOne({
+      _id: eventId,
+      isVerified: true,
+    });
+
+    if (!event) {
+      logger.warn('event not found', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+        eventId,
+      });
+
+      return reply.status(404).send({
+        success: false,
+        error: 'Event not found',
+      });
+    }
+
+    const communication = await Communication.findOne({
+      _id: communicationId,
+      eventId,
+    }).lean();
+
+    if (!communication) {
+      logger.warn('communication not found', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+        eventId,
+        communicationId,
+      });
+
+      return reply.status(404).send({
+        success: false,
+        error: 'Communication not found',
+      });
+    }
+
+    logger.info('communication fetched successfully', {
+      method: request.method,
+      route: request.routeOptions.url,
+      statusCode: 200,
+      eventId,
+      communicationId,
+    });
+
+    return reply.status(200).send({
+      success: true,
+      data: {
+        id: communication._id.toString(),
+        eventId: communication.eventId.toString(),
+        channel: communication.channel,
+        subject: communication.subject,
+        body: communication.body,
+        preview: communication.preview,
+        audience: communication.audience,
+        audienceKey: communication.audienceKey,
+        status: communication.status,
+        recipients: communication.recipients,
+        delivery: communication.delivery,
+        queuedAt: communication.queuedAt?.toISOString(),
+        startedAt: communication.startedAt?.toISOString(),
+        sentAt: communication.sentAt?.toISOString(),
+        completedAt: communication.completedAt?.toISOString(),
+        createdAt: communication.createdAt.toISOString(),
+        lastError: communication.lastError,
+        fromName: communication.fromName,
+        fromEmail: communication.fromEmail,
+        replyTo: communication.replyTo,
+        provider: communication.provider,
+        test: communication.test,
+      },
+    });
+  } catch (error) {
+    logger.error('failed to fetch communication', {
+      method: request.method,
+      route: request.routeOptions.url,
+      statusCode: 500,
+      error,
+    });
+
+    return handleDbError(error, request, reply);
+  }
+  });
+
+  app.post('/:eventId/communications/:communicationId/retry', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+  try {
+    const params = communicationParamsSchema.safeParse(request.params);
+
+    if (!params.success) {
+      logger.warn('communication retry failed: invalid params', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 400,
+        error: params.error.flatten(),
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: 'validation failed',
+        message: params.error.flatten(),
+      });
+    }
+
+    const { eventId, communicationId } = params.data;
+
+    const event = await Event.findOne({
+      _id: eventId,
+      isVerified: true,
+    });
+
+    if (!event) {
+      logger.warn('communication retry failed: event not found', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+        eventId,
+      });
+
+      return reply.status(404).send({
+        success: false,
+        error: 'Event not found',
+      });
+    }
+
+    const communication = await Communication.findOne({
+      _id: communicationId,
+      eventId,
+    });
+
+    if (!communication) {
+      logger.warn('communication retry failed: communication not found', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 404,
+        eventId,
+        communicationId,
+      });
+
+      return reply.status(404).send({
+        success: false,
+        error: 'Communication not found',
+      });
+    }
+
+    if (
+      communication.status !== CommunicationStatus.PARTIAL &&
+      communication.status !== CommunicationStatus.FAILED
+    ) {
+      logger.warn('communication retry rejected: not retryable', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 409,
+        eventId,
+        communicationId,
+        status: communication.status,
+      });
+
+      return reply.status(409).send({
+        success: false,
+        error: 'Communication is not retryable',
+        message: 'Only partially sent or failed communications can be retried.',
+      });
+    }
+
+    const failedCount = communication.delivery.failed;
+
+    if (failedCount <= 0) {
+      return reply.status(409).send({
+        success: false,
+        error: 'No failed recipients to retry',
+      });
+    }
+
+    communication.status = CommunicationStatus.QUEUED;
+    communication.queuedAt = new Date();
+    communication.startedAt = undefined;
+    communication.completedAt = undefined;
+    communication.lastError = undefined;
+    communication.delivery.queued = failedCount;
+    communication.delivery.failed = 0;
+
+    await communication.save();
+
+    logger.info('communication retry queued successfully', {
+      method: request.method,
+      route: request.routeOptions.url,
+      statusCode: 200,
+      eventId,
+      communicationId,
+      retryCount: failedCount,
+    });
+
+    return reply.status(200).send({
+      success: true,
+      data: communication,
+    });
+  } catch (error) {
+    logger.error('failed to retry communication', {
+      method: request.method,
+      route: request.routeOptions.url,
+      statusCode: 500,
+      error,
+    });
+
+    return handleDbError(error, request, reply);
+  }
+  });
+
+  app.post('/:eventId/communications/:communicationId/cancel', { preHandler: authenticateOrganizer }, async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const params = communicationParamsSchema.safeParse(request.params);
+
+      if (!params.success) {
+        logger.warn('communication cancel failed: invalid params', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: params.error.flatten(),
+        });
+
+        return reply.status(400).send({
+          success: false,
+          error: 'validation failed',
+          message: params.error.flatten(),
+        });
+      }
+
+      const { eventId, communicationId } = params.data;
+
+      const event = await Event.findOne({
+        _id: eventId,
+        isVerified: true,
+      });
+
+      if (!event) {
+        logger.warn('communication cancel failed: event not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          eventId,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'Event not found',
+        });
+      }
+
+      const communication = await Communication.findOne({
+        _id: communicationId,
+        eventId,
+      });
+
+      if (!communication) {
+        logger.warn('communication cancel failed: communication not found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+          eventId,
+          communicationId,
+        });
+
+        return reply.status(404).send({
+          success: false,
+          error: 'Communication not found',
+        });
+      }
+
+      if (
+        communication.status !== CommunicationStatus.QUEUED &&
+        communication.status !== CommunicationStatus.SENDING
+      ) {
+        logger.warn('communication cancel rejected: not cancellable', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 409,
+          eventId,
+          communicationId,
+          status: communication.status,
+        });
+
+        return reply.status(409).send({
+          success: false,
+          error: 'Communication is not cancellable',
+          message: 'This communication is no longer queued.',
+        });
+      }
+
+      communication.status = CommunicationStatus.CANCELLED;
+      communication.delivery.queued = 0;
+      communication.completedAt = new Date();
+
+      await communication.save();
+
+      logger.info('communication cancelled successfully', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 200,
+        eventId,
+        communicationId,
+      });
+
+      return reply.status(200).send({
+        success: true,
+        data: communication,
+      });
+    } catch (error) {
+      logger.error('failed to cancel communication', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+
+      return handleDbError(error, request, reply);
+    }
+  });
+
+  app.get('/:eventId/badges', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+ 
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+ 
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+ 
+      const event = await Event.findById(parsedParams.data.eventId);
+ 
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+ 
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+ 
+      const badges = await BadgeDesign.find({
+        eventId: parsedParams.data.eventId,
+      }).sort({ createdAt: -1 });
+ 
+      return reply.status(200).send({
+        success: true,
+        message: 'Badges fetched successfully',
+        badges,
+      });
+    } catch (error) {
+      logger.error('Failed to fetch badges', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+ 
+      handleDbError(error, request, reply);
+    }
+  });
+
+   app.post('/:eventId/badges', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const parsedParams = eventIdSchema.safeParse(request.params);
+ 
+      if (!parsedParams.success) {
+        logger.warn('Event ID validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedParams.error.flatten(),
+        });
+ 
+        return reply.status(400).send({
+          success: false,
+          message: parsedParams.error.flatten(),
+        });
+      }
+ 
+      const parsedBody = createBadgeDesignSchema.safeParse(request.body);
+ 
+      if (!parsedBody.success) {
+        logger.warn('Badge design validation failed', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 400,
+          error: parsedBody.error.flatten(),
+        });
+ 
+        return reply.status(400).send({
+          success: false,
+          message: parsedBody.error.flatten(),
+        });
+      }
+ 
+      const event = await Event.findById(parsedParams.data.eventId);
+ 
+      if (!event) {
+        logger.warn('No event found', {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: 404,
+        });
+ 
+        return reply.status(404).send({
+          success: false,
+          message: 'Event not found',
+        });
+      }
+ 
+      const input = parsedBody.data;
+ 
+      const badge = await BadgeDesign.create({
+        eventId: parsedParams.data.eventId,
+        name: input.name,
+        description: input.description,
+        layout: input.layout,
+        accent: input.accent,
+        fields: input.fields,
+        footer: input.footer,
+        backgroundImage: input.backgroundImage || undefined,
+        backgroundPreset: input.backgroundPreset || undefined,
+        canvasFields: input.canvasFields,
+        canvasWidth: input.canvasFields ? bounded(input.canvasWidth, 200, 2000, 600) : undefined,
+        canvasHeight: input.canvasFields ? bounded(input.canvasHeight, 200, 2000, 900) : undefined,
+        previewAttendeeId: input.previewAttendeeId || undefined,
+        previewAttendeeName: input.previewAttendeeName || undefined,
+        status: input.status,
+      });
+ 
+      return reply.status(201).send({
+        success: true,
+        message: 'Badge created successfully',
+        badge,
+      });
+    } catch (error) {
+      logger.error('Failed to create badge', {
+        method: request.method,
+        route: request.routeOptions.url,
+        statusCode: 500,
+        error,
+      });
+ 
+      handleDbError(error, request, reply);
+    }
+  });
+  
 }

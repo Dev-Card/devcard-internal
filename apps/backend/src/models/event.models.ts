@@ -1,10 +1,20 @@
-import mongoose, {Schema, type Document, type Types } from 'mongoose';
-import { EventCategory, EventStatus, EventVisibility, RegistrationMode , EventRole} from './types';
+import mongoose, {
+  Schema,
+  type Document,
+  type Types,
+} from 'mongoose';
 
-//Need to add registrations model , Approved,Tickets sold 
+import {
+  EventCategory,
+  EventStatus,
+  EventVisibility,
+  RegistrationMode,
+  EventRole,
+} from './types';
+
 export interface IEvent extends Document {
   organiserId: Types.ObjectId;
-  organisationId: Types.ObjectId
+  organisationId: Types.ObjectId;
   slug: string;
   name: string;
   tagline: string;
@@ -14,9 +24,41 @@ export interface IEvent extends Document {
   endsAt: Date;
   timezone: string;
 
-  venueName: string;
-  venueCity: string;
-  venueAddress: string;
+  venue: {
+    name: string;
+    venueType: string;
+    address: string;
+    city: string;
+    mapUrl: string;
+    latitude: number;
+    longitude: number;
+    capacity: number;
+    accessibility: string;
+    contactName: string;
+    contactEmail: string;
+    contactPhone: string;
+    notes: string;
+    mapPreset: string;
+    mapVisible: boolean;
+    mapLabel: string;
+    areas: {
+      id: string;
+      name: string;
+      kind: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      z: number;
+      depth: number;
+      layer: number;
+      rotation?: number;
+      capacity: number;
+      notes: string;
+      buildingId: string | null;
+      floor: number;
+    }[];
+  };
 
   status: EventStatus;
   registrationMode: RegistrationMode;
@@ -41,11 +83,12 @@ export interface IEvent extends Document {
   createdAt: Date;
   updatedAt: Date;
 
-  isVerified: boolean; 
-  registrationForm : Types.ObjectId;
-  registrations : Types.ObjectId
-  workshops : Types.ObjectId[]
+  isVerified: boolean;
+  registrationForm: Types.ObjectId;
+  registrations: Types.ObjectId;
+  workshops: Types.ObjectId[];
   visibility: EventVisibility;
+
   roles: {
     organizerId: Types.ObjectId;
     role: EventRole;
@@ -54,8 +97,9 @@ export interface IEvent extends Document {
     assignedBy?: Types.ObjectId;
   }[];
 
-  customDomain: string; 
-  locale: string; 
+  customDomain: string;
+  locale: string;
+
   website: {
     theme: {
       primaryColor: string;
@@ -85,6 +129,7 @@ const eventSchema = new Schema<IEvent>(
       ref: 'OrganizerProfile',
       required: true,
     },
+
     slug: {
       type: String,
       required: true,
@@ -124,19 +169,141 @@ const eventSchema = new Schema<IEvent>(
       required: true,
     },
 
-    venueName: {
-      type: String,
-      required: true,
-    },
 
-    venueCity: {
-      type: String,
-      required: true,
-    },
-
-    venueAddress: {
-      type: String,
-      default: '',
+    venue: {
+      name: {
+        type: String,
+        default: '',
+        trim: true,
+      },
+      venueType: {
+        type: String,
+        default: '',
+        trim: true,
+      },
+      address: {
+        type: String,
+        default: '',
+        trim: true,
+      },
+      city: {
+        type: String,
+        default: '',
+        trim: true,
+      },
+      mapUrl: {
+        type: String,
+        default: '',
+        trim: true,
+      },
+      latitude: {
+        type: Number,
+      },
+      longitude: {
+        type: Number,
+      },
+      capacity: {
+        type: Number,
+        default: 0,
+      },
+      accessibility: {
+        type: String,
+        default: '',
+      },
+      contactName: {
+        type: String,
+        default: '',
+      },
+      contactEmail: {
+        type: String,
+        default: '',
+        lowercase: true,
+        trim: true,
+      },
+      contactPhone: {
+        type: String,
+        default: '',
+      },
+      notes: {
+        type: String,
+        default: '',
+      },
+      mapPreset: {
+        type: String,
+        default: 'CONVENTION',
+      },
+      mapVisible: {
+        type: Boolean,
+        default: true,
+      },
+      mapLabel: {
+        type: String,
+        default: '',
+      },
+      areas: [
+        {
+          _id: false,
+          id: {
+            type: String,
+            required: true,
+          },
+          name: {
+            type: String,
+            required: true,
+          },
+          kind: {
+            type: String,
+            required: true,
+          },
+          x: {
+            type: Number,
+            required: true,
+          },
+          y: {
+            type: Number,
+            required: true,
+          },
+          width: {
+            type: Number,
+            required: true,
+          },
+          height: {
+            type: Number,
+            required: true,
+          },
+          z: {
+            type: Number,
+            default: 0,
+          },
+          depth: {
+            type: Number,
+            default: 0,
+          },
+          layer: {
+            type: Number,
+            default: 0,
+          },
+          rotation: {
+            type: Number,
+          },
+          capacity: {
+            type: Number,
+            default: 0,
+          },
+          notes: {
+            type: String,
+            default: '',
+          },
+          buildingId: {
+            type: String,
+            default: null,
+          },
+          floor: {
+            type: Number,
+            default: 0,
+          },
+        },
+      ],
     },
 
     status: {
@@ -150,11 +317,13 @@ const eventSchema = new Schema<IEvent>(
       enum: Object.values(RegistrationMode),
       default: RegistrationMode.OPEN,
     },
+
     visibility: {
       type: String,
       enum: Object.values(EventVisibility),
       default: EventVisibility.PUBLIC,
     },
+
     roles: [
       {
         organizerId: {
@@ -173,20 +342,21 @@ const eventSchema = new Schema<IEvent>(
     capacity: {
       type: Number,
       required: true,
-      min: 1
+      min: 1,
     },
 
     customDomain: {
-      type: String, 
-      required: true, 
-      default: null
-    }, 
-    locale:  {
-      type: String, 
-      required: true, 
+      type: String,
+      required: true,
+      default: null,
+    },
+
+    locale: {
+      type: String,
+      required: true,
       default: 'en-IN',
-      trim: true
-    }, 
+      trim: true,
+    },
 
     registeredCount: {
       type: Number,
@@ -242,25 +412,30 @@ const eventSchema = new Schema<IEvent>(
       type: Boolean,
       default: true,
     },
+
     isVerified: {
       type: Boolean,
       default: false,
     },
+
     registrationForm: {
       type: Schema.Types.ObjectId,
       ref: 'RegistrationForm',
       default: null,
     },
+
     registrations: {
       type: Schema.Types.ObjectId,
       ref: 'Registration',
       default: null,
     },
+
     workshops: {
       type: [Schema.Types.ObjectId],
       ref: 'Workshop',
       default: [],
     },
+
     website: {
       theme: {
         primaryColor: {
@@ -276,6 +451,7 @@ const eventSchema = new Schema<IEvent>(
           default: 'Inter',
         },
       },
+
       sections: [
         {
           type: {
@@ -296,23 +472,25 @@ const eventSchema = new Schema<IEvent>(
           },
         },
       ],
+
       lastPublishedAt: {
         type: Date,
         default: null,
       },
     },
-
   },
   {
     timestamps: true,
     versionKey: false,
-  }
+  },
 );
 
 eventSchema.pre('validate', function () {
   if (
     this.isNew &&
-    !this.roles.some((m) => m.organizerId.toString() === this.organiserId.toString())
+    !this.roles.some(
+      (m) => m.organizerId.toString() === this.organiserId.toString(),
+    )
   ) {
     this.roles.push({
       organizerId: this.organiserId,
@@ -325,7 +503,7 @@ eventSchema.pre('validate', function () {
 
 eventSchema.index({ organisationId: 1, startsAt: 1 });
 eventSchema.index({ status: 1, startsAt: 1 });
-eventSchema.index({ featured: 1 })
+eventSchema.index({ featured: 1 });
 
 const Event = mongoose.model<IEvent>('Event', eventSchema);
 

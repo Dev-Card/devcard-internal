@@ -24,6 +24,7 @@ import {
 } from 'fastify-type-provider-zod';
 import {securitySchemes, swaggerTransform} from './docs/swagger.js';
 import { meRoutes } from './routes/me.js';
+import { communicationPublicRoutes } from './routes/communication.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -148,6 +149,7 @@ await app.register(swaggerUI, { routePrefix: '/docs' });
   await app.register(organizerAdiminRoutes, {prefix: '/admin/organisation'})
   await app.register(eventPublicRoutes, {prefix: '/public/events'})
   await app.register(eventRoutes, {prefix: '/events'})
+  await app.register(communicationPublicRoutes, {prefix: '/public/communications'})
   
   app.get('/health', async () => ({
     status: 'ok',

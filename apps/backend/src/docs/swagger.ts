@@ -1,5 +1,5 @@
 import { jsonSchemaTransform } from 'fastify-type-provider-zod';
-import type { ZodTypeAny } from 'zod';
+import { z, type ZodTypeAny } from 'zod';
 import * as auth from '../validations/organiser.validation.js';
 import * as ev from '../validations/event.validation.js';
 import * as org from '../validations/organisation.validation.js';
@@ -40,6 +40,7 @@ add('Auth', `POST ${A}/auth/security-pin/verify`, { body: auth.securityPinSchema
 
 const P = '/public/events';
 const slug = { params: ev.slugSchema, security: locked };
+const openSlug = { params: ev.slugSchema };
 add('Public events', `GET ${P}/all`, { querystring: ev.getEventsQuerySchema });
 add('Public events', `GET ${P}/:slug`, slug);
 add('Public events', `GET ${P}/:slug/registration-form`, slug);
@@ -49,11 +50,35 @@ add('Public events', `POST ${P}/:slug/workshops/:workshopId/register`, {
   params: ev.workshopRegistrationParamsSchema, security: locked,
 });
 add('Public events', `POST ${P}/:slug/waitlist`, { ...slug, body: ev.waitlistBodySchema });
+add('Public events', `GET ${P}/:slug/venue`, slug);
+add('Public events', `GET ${P}/:slug/ticket-types`, slug);
+add('Public events', `GET ${P}/:slug/speaker-form`, slug);
+add('Public events', `POST ${P}/:slug/speaker-applications`, {
+  ...openSlug, body: ev.createSpeakerApplicationSchema,
+});
+add('Public events', `GET ${P}/:slug/sponsors`, slug);
+add('Public events', `GET ${P}/:slug/sponsor-form`, slug);
+add('Public events', `POST ${P}/:slug/sponsor-applications`, {
+  ...openSlug, body: ev.createSponsorApplicationSchema,
+});
+
+// ─── Public communications (communicationPublicRoutes) ───
+const PC = '/public/communications';
+// Mirrors unsubscribeQuerySchema, which is local to the route file
+const unsubscribeQuerySchema = z.object({
+  token: z.string().trim().min(1, 'Unsubscribe token is required'),
+});
+add('Public communications', `GET ${PC}/unsubscribe`, { querystring: unsubscribeQuerySchema });
 
 const E = '/events/:eventId';
 const id = { params: ev.eventIdSchema };
 const reg = { params: ev.reqistrationIdAndEventIdSchema };
 const ticket = { params: ev.eventIdAndTicketIdSchema };
+const authedId = { ...id, security: locked };
+const agendaSession = { params: ev.eventIdAndSessionIdSchema, security: locked };
+const speakerApp = { params: ev.speakerApplicationParamsSchema, security: locked };
+const sponsorApp = { params: ev.sponsorApplicationParamsSchema, security: locked };
+const comm = { params: ev.communicationParamsSchema, security: locked };
 
 add('Events', `GET ${E}`, id);
 add('Events', `POST ${E}/publish`, id);
@@ -63,6 +88,21 @@ add('Events', `PATCH ${E}/settings`, { ...id, body: ev.updateEventSettingsSchema
 add('Events', `GET ${E}/website`, id);
 add('Events', `GET ${E}/registration-form`, id);
 add('Events', `PATCH ${E}/registration-form`, { ...id, body: ev.registrationFormSchema });
+add('Events', `GET ${E}/venue`, authedId);
+add('Events', `GET ${E}/registry`, authedId);
+
+add('Team', `GET ${E}/members`, authedId);
+add('Team', `POST ${E}/members`, authedId);
+add('Team', `PATCH ${E}/members/:memberId`, {
+  params: ev.eventMemberParamsSchema, body: ev.updateEventMemberRoleSchema, security: locked,
+});
+add('Team', `GET ${E}/access`, authedId);
+add('Team', `POST ${E}/access/roles`, { ...authedId, body: ev.addEventRoleSchema });
+add('Team', `PATCH ${E}/roles`, { ...authedId, body: ev.addEventRoleSchema });
+add('Team', `DELETE ${E}/roles/:organizerId`, {
+  params: ev.deleteEventRoleParamsSchema, security: locked,
+});
+
 add('Attendees', `GET ${E}/attendees`, { ...id, querystring: ev.attendeeQuerySchema });
 add('Attendees', `GET ${E}/attendees/:registrationId`, reg);
 add('Attendees', `POST ${E}/attendees/:registrationId/notes`, { ...reg, body: ev.attendeeNoteSchema });
@@ -80,6 +120,7 @@ add('Orders', `GET ${E}/orders`, id);
 add('Orders', `POST ${E}/orders/:orderId/refund`, { params: ev.eventIdAndOrderIdScehma });
 add('Discounts', `GET ${E}/discounts`, id);
 add('Discounts', `POST ${E}/discounts`, { ...id, body: ev.createDiscountSchema });
+add('Discounts', `POST ${E}/discounts/volunteers`, authedId);
 add('Waitlist', `GET ${E}/waitlist`, id);
 add('Waitlist', `POST ${E}/waitlist/:entryId/promote`, { params: ev.eventIdAndEntryIdSchema });
 add('Check-in', `GET ${E}/checkins/summary`, id);
@@ -87,8 +128,20 @@ add('Check-in', `POST ${E}/checkins`, { ...id, body: ev.checkInSchema });
 add('Check-in', `POST ${E}/checkins/manual`, { ...id, body: ev.manualCheckInSchema });
 add('Check-in', `GET ${E}/checkin-manifest`, id);
 add('Analytics', `GET ${E}/analytics/summary`, id);
+
 add('Agenda', `POST ${E}/agenda`, { ...id, body: ev.createAgendaSchema });
+add('Agenda', `PATCH ${E}/agenda/:sessionId`, { ...agendaSession, body: ev.updateAgendaSessionSchema });
+add('Agenda', `DELETE ${E}/agenda/:sessionId`, agendaSession);
+add('Agenda', `POST ${E}/agenda/tracks`, { ...authedId, body: ev.createAgendaTrackSchema });
 add('Agenda', `POST ${E}/speakers`, { ...id, body: ev.createSpeakerSchema });
+
+add('Speakers', `PATCH ${E}/speaker-form`, { ...authedId, body: ev.updateSpeakerFormSchema });
+add('Speakers', `GET ${E}/speaker-invites`, authedId);
+add('Speakers', `PATCH ${E}/speaker-invites`, { ...authedId, body: ev.speakerInvitationSchema });
+add('Speakers', `GET ${E}/speaker-applications`, authedId);
+add('Speakers', `POST ${E}/speaker-applications/:applicationId/approve`, speakerApp);
+add('Speakers', `POST ${E}/speaker-applications/:applicationId/decline`, speakerApp);
+
 add('Workshops', `GET ${E}/workshops`, id);
 add('Workshops', `POST ${E}/workshops`, { ...id, body: ev.createWorkshopSchema });
 add('Workshops', `GET ${E}/session-registrations`, id);
@@ -96,17 +149,24 @@ add('Workshops', `POST ${E}/workshops/:workshopId/register`, { params: ev.worksh
 add('Workshops', `PATCH ${E}/session-registrations/:sessionRegistrationId`, {
   params: ev.sessionRegistrationParamsSchema, body: ev.updateSessionRegistrationSchema,
 });
+
 add('Sponsors', `GET ${E}/sponsor-tiers`, id);
 add('Sponsors', `POST ${E}/sponsor-tiers`, { ...id, body: ev.createSponsorTierSchema });
 add('Sponsors', `GET ${E}/sponsors`, id);
 add('Sponsors', `POST ${E}/sponsors`, { ...id, body: ev.createSponsorSchema });
 add('Sponsors', `GET ${E}/sponsors/analytics`, id);
+add('Sponsors', `GET ${E}/sponsor-form`, authedId);
+add('Sponsors', `PATCH ${E}/sponsor-form`, { ...authedId, body: ev.updateSponsorFormSchema });
+add('Sponsors', `GET ${E}/sponsor-applications`, authedId);
+add('Sponsors', `POST ${E}/sponsor-applications/:applicationId/approve`, sponsorApp);
+add('Sponsors', `POST ${E}/sponsor-applications/:applicationId/invite`, sponsorApp);
+add('Sponsors', `POST ${E}/sponsor-applications/:applicationId/decline`, sponsorApp);
+
 add('Volunteers', `GET ${E}/volunteers`, id);
 add('Volunteers', `POST ${E}/volunteers`, { ...id, body: ev.createVolunteerSchema });
 add('Volunteers', `PATCH ${E}/volunteers/:volunteerId`, {
   params: ev.eventIdAndVolunteerIdSchema, body: ev.updateVolunteerSchema,
 });
-
 add('Volunteers', `GET ${E}/volunteer-shifts`, id);
 add('Volunteers', `POST ${E}/volunteer-shifts`, { ...id, body: ev.createVolunteerShiftSchema });
 add('Volunteers', `GET ${E}/volunteer-tasks`, id);
@@ -114,13 +174,22 @@ add('Volunteers', `POST ${E}/volunteer-tasks`, { ...id, body: ev.createVolunteer
 add('Volunteers', `PATCH ${E}/volunteer-tasks/:taskId`, {
   params: ev.eventIdAndTaskIdSchema, body: ev.updateVolunteerTaskSchema,
 });
-add('Communications', `GET ${E}/communications`, id);
+
+add('Communications', `GET ${E}/communications`, authedId);
 add('Communications', `POST ${E}/communications`, { ...id, body: ev.createCommunicationSchema });
+add('Communications', `POST ${E}/communications/test`, { ...authedId, body: ev.communicationTestSchema });
+add('Communications', `GET ${E}/communications/:communicationId`, comm);
+add('Communications', `POST ${E}/communications/:communicationId/retry`, comm);
+add('Communications', `POST ${E}/communications/:communicationId/cancel`, comm);
+
 add('Certificates', `GET ${E}/certificate-templates`, id);
 add('Certificates', `GET ${E}/certificates`, id);
 add('Certificates', `POST ${E}/certificates/:certificateId/revoke`, { params: ev.eventIdAndCertificateIdSchema });
 add('Certificates', `GET ${E}/certificate-jobs`, id);
 add('Certificates', `POST ${E}/certificates/generate`, { ...id, body: ev.generateCertificatesSchema });
+// The /badges routes have no preHandler, so they are documented without security
+add('Badges', `GET ${E}/badges`, id);
+add('Badges', `POST ${E}/badges`, { ...id, body: ev.createBadgeDesignSchema });
 add('Badges', `GET ${E}/badge-jobs`, id);
 add('Badges', `POST ${E}/badge-jobs`, { ...id, body: ev.createBadgePrintJobSchema });
 

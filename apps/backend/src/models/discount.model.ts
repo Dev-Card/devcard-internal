@@ -3,6 +3,7 @@ import { DiscountType } from './types';
 
 export interface IDiscountCode extends Document {
   eventId: Types.ObjectId;
+  volunteerId?: Types.ObjectId;
   code: string;
   description?: string;
   discountType: DiscountType;
@@ -25,6 +26,10 @@ const discountCodeSchema = new Schema<IDiscountCode>(
       type: Schema.Types.ObjectId,
       ref: 'Event',
       required: true,
+    },
+    volunteerId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrganizerProfile',
     },
     code: {
       type: String,

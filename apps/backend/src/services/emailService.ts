@@ -61,6 +61,13 @@ interface SponsorInvitationEmailData {
   eventName: string;
 }
 
+interface CommunicationTestEmailData {
+  email: string;
+  subject: string;
+  message: string;
+  eventName: string;
+}
+
 
 const transporter = nodemailer.createTransport({
   host: config.smtp_host,
@@ -915,6 +922,42 @@ The ${eventName} Team`,
     });
   } catch (error) {
     logger.error('Failed to send sponsor invitation email', {
+      error,
+      email,
+      eventName,
+    });
+
+    throw error;
+  }
+}
+
+export async function sendCommunicationTestEmail({
+  email,
+  subject,
+  message,
+  eventName,
+}: CommunicationTestEmailData): Promise<void> {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <body style="font-family: Arial, sans-serif; color: #333; line-height: 1.6;">
+        <h2>${escapeHtml(subject)}</h2>
+        <p>${escapeHtml(message).replace(/\n/g, '<br />')}</p>
+        <p>Test email for ${escapeHtml(eventName)}.</p>
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: config.smtp_from,
+      to: email,
+      subject,
+      html,
+      text: message,
+    });
+  } catch (error) {
+    logger.error('Failed to send communication test email', {
       error,
       email,
       eventName,

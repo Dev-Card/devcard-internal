@@ -17,7 +17,8 @@ import {
   VolunteerTaskStatus,
   CommunicationChannel,
   CertificateAudience,
-  EventRole
+  EventRole,
+  BadgeStatus
 } from "../models/types";
 import { emailRegex, nameRegex } from "./organiser.validation";
 import mongoose from "mongoose";
@@ -817,6 +818,57 @@ const sponsorApplicationParamsSchema = z.object({
     'Invalid event ID'),
 });
 
+const createAgendaTrackSchema = z.object({
+  name: z.string().trim().min(1),
+  description: z.string().trim().optional(),
+  color: z.string().trim().optional(),
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+
+const communicationTestSchema = z.object({
+  channel: z.literal('EMAIL').optional(),
+  subject: z.string().trim().min(1, 'Subject is required'),
+  body: z.string().trim().optional(),
+  preview: z.string().trim().optional(),
+}).refine(
+  (data) => Boolean(data.body || data.preview),
+  {
+    message: 'Message is required',
+    path: ['body'],
+  },
+);
+
+const communicationParamsSchema = z.object({
+  eventId: z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+  communicationId:z.string().refine(
+    (id) => mongoose.Types.ObjectId.isValid(id),
+    'Invalid event ID'),
+});
+
+
+const objectList = z.array(z.record(z.string(), z.unknown())).max(200);
+
+const createBadgeDesignSchema = z.object({
+  name: z.string().trim().min(1, 'Badge name is required').max(120),
+  description: z.string().trim().max(500).default(''),
+  layout: z.string().trim().min(1, 'Badge layout is required').max(60),
+  accent: z.string().trim().min(1, 'Accent colour is required').max(32),
+  fields: objectList.default([]),
+  footer: z.string().trim().max(300).default(''),
+  backgroundImage: z.string().max(2_000_000).optional(),
+  backgroundPreset: z.string().trim().max(60).optional(),
+  canvasFields: objectList.optional(),
+  canvasWidth: z.coerce.number().optional(),
+  canvasHeight: z.coerce.number().optional(),
+  previewAttendeeId: z.string().trim().max(100).optional(),
+  previewAttendeeName: z.string().trim().max(200).optional(),
+  status: z.nativeEnum(BadgeStatus).default(BadgeStatus.ACTIVE),
+});
+
+
 export {
   getEventsQuerySchema,
   slugSchema,
@@ -871,5 +923,9 @@ export {
   speakerInvitationSchema,
   speakerApplicationParamsSchema,
   updateSponsorFormSchema,
-  sponsorApplicationParamsSchema
+  sponsorApplicationParamsSchema,
+  createAgendaTrackSchema,
+  communicationTestSchema,
+  communicationParamsSchema,
+  createBadgeDesignSchema
 }
