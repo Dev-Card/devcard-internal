@@ -6601,61 +6601,6 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get('/:eventId/communications', async (request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const parsedParams = eventIdSchema.safeParse(request.params);
-
-      if (!parsedParams.success) {
-        logger.warn('Event ID validation failed', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 400,
-          error: parsedParams.error.flatten(),
-        });
-
-        return reply.status(400).send({
-          success: false,
-          message: parsedParams.error.flatten(),
-        });
-      }
-
-      const eventId = parsedParams.data.eventId
-      const event = await Event.findById(eventId);
-
-      if (!event) {
-        logger.warn('No event found', {
-          method: request.method,
-          route: request.routeOptions.url,
-          statusCode: 404,
-        });
-
-        return reply.status(404).send({
-          success: false,
-          message: 'Event not found',
-        });
-      }
-
-      const communication = await Communication.find({
-        eventId: eventId
-      })
-
-      return reply.status(201).send({
-        success: true,
-        message: 'Communication fetched successfully',
-        communication,
-      });
-    } catch (error) {
-      logger.error('Failed to fetch communication', {
-        method: request.method,
-        route: request.routeOptions.url,
-        statusCode: 500,
-        error,
-      });
-
-      handleDbError(error, request, reply);
-    }
-  });
-
   app.post('/:eventId/communications', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const parsedParams = eventIdSchema.safeParse(request.params);
